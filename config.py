@@ -18,6 +18,17 @@ GMAIL_SENDER:       str = os.getenv("GMAIL_SENDER", "").strip()
 GMAIL_APP_PASSWORD: str = os.getenv("GMAIL_APP_PASSWORD", "").strip()
 STORE_EMAIL:        str = os.getenv("STORE_EMAIL", "").strip()
 
+# Square payments (sandbox or production)
+SQUARE_ACCESS_TOKEN:   str = os.getenv("SQUARE_ACCESS_TOKEN", "").strip()
+SQUARE_APPLICATION_ID: str = os.getenv("SQUARE_APPLICATION_ID", "").strip()
+SQUARE_LOCATION_ID:    str = os.getenv("SQUARE_LOCATION_ID", "").strip()
+SQUARE_ENVIRONMENT:    str = os.getenv("SQUARE_ENVIRONMENT", "sandbox").strip().lower()
+SQUARE_BASE_URL:       str = (
+    "https://connect.squareup.com" if SQUARE_ENVIRONMENT == "production"
+    else "https://connect.squareupsandbox.com"
+)
+SQUARE_ENABLED:        bool = bool(SQUARE_ACCESS_TOKEN and SQUARE_APPLICATION_ID and SQUARE_LOCATION_ID)
+
 # Business constants (source of truth is now data/json/policies.json)
 # These are kept here as Python-accessible fallbacks used by services.
 from data.loader import get_appointment_policy as _ap, get_delivery_policy as _dp

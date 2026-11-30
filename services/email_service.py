@@ -7,7 +7,12 @@ import os
 import urllib.request
 import urllib.error
 import json
+import ssl
+import certifi
 from config import STORE_EMAIL
+
+# Use certifi's CA bundle so HTTPS works on macOS python.org builds too
+_SSL_CTX = ssl.create_default_context(cafile=certifi.where())
 
 RESEND_API_KEY = os.getenv("RESEND_API_KEY", "").strip()
 SENDER = "Happy Paws Pet Store <onboarding@resend.dev>"
@@ -49,16 +54,20 @@ def send(to_addr: str, subject: str, html_body: str) -> str:
                 headers={
                     "Authorization": f"Bearer {RESEND_API_KEY}",
                     "Content-Type": "application/json",
+                    # Cloudflare in front of Resend blocks urllib's default UA (error 1010)
+                    "User-Agent": "HappyPaws/1.0",
                 },
                 method="POST",
             )
-            with urllib.request.urlopen(req) as resp:
+            with urllib.request.urlopen(req, context=_SSL_CTX) as resp:
                 resp.read()
         return "sent"
     except urllib.error.HTTPError as e:
         body = e.read().decode()
+        print(f"[email] send failed: HTTP {e.code} - {body}")
         return f"failed: HTTP {e.code} - {body}"
     except Exception as exc:
+        print(f"[email] send failed: {exc}")
         return f"failed: {exc}"
 
 

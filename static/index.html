@@ -87,6 +87,9 @@ body{font-family:'Segoe UI',system-ui,sans-serif;background:var(--bg);color:var(
 .error-badge{background:#fff5f5;color:#c53030;border:1px solid #feb2b2;border-radius:6px;padding:8px 12px;font-size:13px;margin-bottom:10px;display:flex;align-items:flex-start;gap:6px;}.safety-banner{border-radius:10px;padding:12px 14px;font-size:13px;margin-bottom:12px;line-height:1.6;border:1.5px solid;}.safety-emergency{background:#fff0f0;color:#7f1d1d;border-color:#fca5a5;}.safety-urgent{background:#fff7ed;color:#7c2d12;border-color:#fdba74;}.safety-monitor{background:#fefce8;color:#713f12;border-color:#fde047;}
 .card-row{display:flex;gap:8px;margin-bottom:10px;}
 .card-row input{flex:1;border:1px solid var(--border);border-radius:8px;padding:9px 12px;font-size:13px;outline:none;}
+#square-card-container{min-height:56px;margin-bottom:10px;}
+.sq-loading{font-size:13px;color:var(--muted);padding:12px 0;}
+.sq-error{font-size:13px;color:#c0392b;padding:8px 0;}
 /* Modal */
 .modal-overlay{display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.5);z-index:1000;align-items:center;justify-content:center;}
 .modal-overlay.open{display:flex;}
@@ -693,6 +696,51 @@ function getSelectedAddons(){
   return addons;
 }
 function fmtCard(el){let v=el.value.replace(/\D/g,'').substring(0,16);el.value=v.match(/.{1,4}/g)?.join(' ')||v;}
+// ── Square Web Payments ────────────────────────────────────────────────────────
+let squareCfg=null,squarePayments=null,squareCard=null;
+function loadSquareSdk(env){
+  if(window.Square)return Promise.resolve();
+  return new Promise((resolve,reject)=>{
+    const s=document.createElement('script');
+    s.src=env==='production'?'https://web.squarecdn.com/v1/square.js':'https://sandbox.web.squarecdn.com/v1/square.js';
+    s.onload=resolve;s.onerror=()=>reject(new Error('Failed to load Square SDK'));
+    document.head.appendChild(s);
+  });
+}
+async function initSquare(){
+  const box=document.getElementById('square-card-container');
+  if(!box)return;
+  try{
+    if(!squareCfg)squareCfg=await (await fetch('/square-config')).json();
+    if(!squareCfg.enabled){
+      box.innerHTML='<div class="sq-loading">Demo mode - payment is not configured, no card needed.</div>';
+      return;
+    }
+    const badge=document.querySelector('.action-card .mock-badge');
+    if(badge)badge.innerHTML=squareCfg.environment==='production'
+      ?'<i class="ti ti-lock"></i> Secure payment by Square'
+      :'<i class="ti ti-info-circle"></i> Square sandbox - use test card 4111 1111 1111 1111';
+    await loadSquareSdk(squareCfg.environment);
+    if(!squarePayments)squarePayments=window.Square.payments(squareCfg.application_id,squareCfg.location_id);
+    if(squareCard){try{await squareCard.destroy();}catch(e){}squareCard=null;}
+    box.innerHTML='';
+    squareCard=await squarePayments.card();
+    await squareCard.attach('#square-card-container');
+  }catch(err){
+    console.error('Square init failed',err);
+    box.innerHTML='<div class="sq-error">Could not load the payment form. Please refresh and try again.</div>';
+  }
+}
+// Returns a card token, or null in demo mode. Throws on card errors.
+async function getSquareToken(){
+  if(squareCfg&&!squareCfg.enabled)return null;
+  if(!squareCard)throw new Error('Payment form is still loading. Please wait a moment.');
+  const result=await squareCard.tokenize();
+  if(result.status==='OK')return result.token;
+  const errs=result.errors?.map(e=>e.message).join(', ')||'Please check your card details.';
+  throw new Error(errs);
+}
+
 function fmtExp(el){let v=el.value.replace(/\D/g,'');if(v.length>=2)v=v.substring(0,2)+' / '+v.substring(2,4);el.value=v;}
 
 // ── Appointment form ───────────────────────────────────────────────────────────
@@ -834,12 +882,12 @@ function showCheckout(item,itemPrice,method){
         <input class="field-full" id="co-delivery-time" placeholder="Preferred delivery date & time (e.g. Sat June 7, 2:00-4:00 PM)"/>
       `}
       <div class="section-label">Payment Information</div>
-      <input class="field-full" id="co-card" placeholder="Card number" maxlength="19" oninput="fmtCard(this)"/>
-      <div class="card-row"><input id="co-exp" placeholder="MM / YY" maxlength="7" oninput="fmtExp(this)"/><input id="co-cvc" placeholder="CVC" maxlength="3"/></div>
+      <div id="square-card-container"><div class="sq-loading">Loading secure payment form...</div></div>
       <button class="submit-btn" id="pay-btn" onclick="submitOrder('${item}',${itemPrice},'${method}',${isPet})">
         <i class="ti ti-lock"></i> Confirm &amp; Pay
       </button>
     </div>`;
+  initSquare();
 }
 
 function updateSummary(item,itemPrice,method,isPet){
@@ -858,8 +906,7 @@ async function submitOrder(item,itemPrice,method,isPet){
   const name=document.getElementById('co-name')?.value.trim()||'';
   const phone=document.getElementById('co-phone')?.value.trim()||'';
   const email=document.getElementById('co-email')?.value.trim()||'';
-  const card=document.getElementById('co-card')?.value.replace(/\s/g,'')||'';
-  if(!name||!phone||!email||card.length<16){alert('Please fill in all required fields.');return;}
+  if(!name||!phone||!email){alert('Please fill in all required fields.');return;}
   const addons=getSelectedAddons();
   const areaEl=document.getElementById('co-area');
   const isGta=!areaEl||areaEl.value==='gta';
@@ -881,11 +928,17 @@ async function submitOrder(item,itemPrice,method,isPet){
     const stores=['Happy Paws Downtown','Happy Paws Midtown','Happy Paws East End'];
     deliveryFromStore=stores[Math.floor(Math.random()*stores.length)];
   }
-  const btn=document.getElementById('pay-btn');btn.disabled=true;btn.innerHTML='Processing...';
+  const btn=document.getElementById('pay-btn');
+  const resetBtn=()=>{btn.disabled=false;btn.innerHTML='<i class="ti ti-lock"></i> Confirm &amp; Pay';};
+  btn.disabled=true;btn.innerHTML='<i class="ti ti-loader"></i> Verifying card...';
+  let sourceId;
+  try{sourceId=await getSquareToken();}catch(err){alert(err.message);resetBtn();return;}
+  btn.innerHTML='<i class="ti ti-loader"></i> Processing payment...';
   try{
     const res=await fetch('/order',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({name,phone,email,item,item_price:ip,addons,method,address,pickup_store:pickupStore,pickup_time:pickupTime,delivery_time:deliveryTime,delivery_from_store:deliveryFromStore,card_last4:card.slice(-4),is_pet:isPet,is_gta:isGta})});
+      body:JSON.stringify({name,phone,email,item,item_price:ip,addons,method,address,pickup_store:pickupStore,pickup_time:pickupTime,delivery_time:deliveryTime,delivery_from_store:deliveryFromStore,source_id:sourceId,is_pet:isPet,is_gta:isGta})});
     const data=await res.json();
+    if(!data.success){alert(data.error||'Payment failed. Please try again.');resetBtn();return;}
     document.getElementById('action-area').innerHTML='';
     const sub=method==='pickup'
       ?'We will email you at '+email+' when your order is ready for pickup at '+pickupStore+'.'
@@ -900,7 +953,7 @@ async function submitOrder(item,itemPrice,method,isPet){
       addAI(msg);speak(msg);
       showQuick(['Yes, I have a question',"No thanks, I'm done"]);
     },3000);
-  }catch(err){alert('Something went wrong. Please try again.');btn.disabled=false;btn.innerHTML='<i class="ti ti-lock"></i> Confirm & Pay';}
+  }catch(err){alert('Something went wrong. Please try again.');resetBtn();}
 }
 
 // ── Product checkout ───────────────────────────────────────────────────────────
@@ -969,13 +1022,13 @@ function showProductCheckout(product,price,method){
         <div class="info-badge"><i class="ti ti-truck"></i> Estimated delivery: 1-3 business days. Free delivery on orders over $60 within GTA.</div>
       `}
       <div class="section-label">Payment Information</div>
-      <input class="field-full" id="pd-card" placeholder="Card number" maxlength="19" oninput="fmtCard(this)"/>
-      <div class="card-row"><input id="pd-exp" placeholder="MM / YY" maxlength="7" oninput="fmtExp(this)"/><input id="pd-cvc" placeholder="CVC" maxlength="3"/></div>
+      <div id="square-card-container"><div class="sq-loading">Loading secure payment form...</div></div>
       <button class="submit-btn" id="pd-pay-btn" onclick="submitProductOrder('${product}',${ip},'${method}')">
         <i class="ti ti-lock"></i> Pay $${fmt2(total)} - Confirm Order
       </button>
     </div>`;
   if(isPickup){const d=document.getElementById('pd-date');if(d)d.min=new Date().toISOString().split('T')[0];}
+  initSquare();
 }
 
 async function submitProductOrder(product,itemPrice,method){
@@ -983,8 +1036,7 @@ async function submitProductOrder(product,itemPrice,method){
   const name=document.getElementById('pd-name')?.value.trim()||'';
   const phone=document.getElementById('pd-phone')?.value.trim()||'';
   const email=document.getElementById('pd-email')?.value.trim()||'';
-  const card=document.getElementById('pd-card')?.value.replace(/\s/g,'')||'';
-  if(!name||!phone||!email||card.length<16){alert('Please fill in all required fields.');return;}
+  if(!name||!phone||!email){alert('Please fill in all required fields.');return;}
   const isPickup=method==='pickup';
   let address='',pickupStore='',pickupTime='';
   if(isPickup){
@@ -1000,11 +1052,18 @@ async function submitProductOrder(product,itemPrice,method){
     if(!addr||!city||!zip){alert('Please fill in your delivery address.');return;}
     address=addr+', '+city+' '+zip;
   }
-  const btn=document.getElementById('pd-pay-btn');btn.disabled=true;btn.innerHTML='Processing...';
+  const btn=document.getElementById('pd-pay-btn');
+  const btnHtml=btn.innerHTML;
+  const resetBtn=()=>{btn.disabled=false;btn.innerHTML=btnHtml;};
+  btn.disabled=true;btn.innerHTML='<i class="ti ti-loader"></i> Verifying card...';
+  let sourceId;
+  try{sourceId=await getSquareToken();}catch(err){alert(err.message);resetBtn();return;}
+  btn.innerHTML='<i class="ti ti-loader"></i> Processing payment...';
   try{
     const res=await fetch('/order',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({name,phone,email,item:product,item_price:ip,addons:[],method,address,pickup_store:pickupStore,pickup_time:pickupTime,delivery_time:'',delivery_from_store:'',card_last4:card.slice(-4),is_pet:false,is_gta:true})});
+      body:JSON.stringify({name,phone,email,item:product,item_price:ip,addons:[],method,address,pickup_store:pickupStore,pickup_time:pickupTime,delivery_time:'',delivery_from_store:'',source_id:sourceId,is_pet:false,is_gta:true})});
     const data=await res.json();
+    if(!data.success){alert(data.error||'Payment failed. Please try again.');resetBtn();return;}
     document.getElementById('action-area').innerHTML='';
     const sub=isPickup
       ?'We will email you at '+email+' when your order is ready for pickup at '+pickupStore+'.'
@@ -1019,7 +1078,7 @@ async function submitProductOrder(product,itemPrice,method){
       addAI(msg);speak(msg);
       showQuick(['Yes, I have a question',"No thanks, I'm done"]);
     },3000);
-  }catch(err){alert('Something went wrong. Please try again.');btn.disabled=false;btn.innerHTML='<i class="ti ti-lock"></i> Confirm Order';}
+  }catch(err){alert('Something went wrong. Please try again.');resetBtn();}
 }
 
 // ── Lead form ──────────────────────────────────────────────────────────────────
