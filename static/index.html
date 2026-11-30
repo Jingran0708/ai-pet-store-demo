@@ -253,6 +253,31 @@ function initCookieBanner(){
 let pendingOrderItem='', pendingOrderPrice=0, pendingOrderMethod='delivery', pendingAddons=[];
 let pendingCheckout=null; // stores last checkout/appt params for re-showing after questions
 
+// ── Customer info remembered from the chat + earlier forms (used to pre-fill forms) ──
+let customerInfo={};
+try{customerInfo=JSON.parse(sessionStorage.getItem('hp_customer')||'{}');}catch(e){customerInfo={};}
+function rememberCustomer(info){
+  Object.entries(info||{}).forEach(([k,v])=>{if(v)customerInfo[k]=v;});
+  try{sessionStorage.setItem('hp_customer',JSON.stringify(customerInfo));}catch(e){}
+}
+// Fill empty form fields: map = {elementId: customerInfoKey}
+function prefill(map){
+  Object.entries(map).forEach(([id,key])=>{
+    const el=document.getElementById(id);const v=customerInfo[key];
+    if(!el||!v||el.value)return;
+    if(el.tagName==='SELECT'){
+      const opt=[...el.options].find(o=>o.value&&o.text.toLowerCase().includes(String(v).toLowerCase()));
+      if(opt){el.value=opt.value;el.dispatchEvent(new Event('change'));}
+    }else el.value=v;
+  });
+}
+// Escape a string for use inside '...' in an inline onclick="..." attribute
+function jsq(v){return String(v).replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/"/g,'&quot;').replace(/</g,'&lt;');}
+// Chat history persistence so "Continue our conversation" keeps context after a reload
+function saveHistory(){try{sessionStorage.setItem('hp_hist_'+currentFlow,JSON.stringify(history));}catch(e){}}
+function loadHistory(flow){try{return JSON.parse(sessionStorage.getItem('hp_hist_'+flow)||'[]');}catch(e){return [];}}
+function clearHistory(flow){try{sessionStorage.removeItem('hp_hist_'+flow);}catch(e){}}
+
 const FLOW_LABELS={
   'buy-pet':'Pet Purchase AI',
   'appointment':'Appointments & Support'
@@ -433,10 +458,14 @@ async function startAgent(flow){
         sessionId=savedId;
         const data=await check.json();
         currentStage=data.stage||'greeting';
-        const starter='Welcome back! Picking up where we left off. What can I help you with?';
-        addAI(starter);speak(starter);
-        showQuick(['Continue our conversation','Start a new conversation']);
-        return;
+        const prev=loadHistory(flow);
+        if(prev.length){
+          const starter='Welcome back! Would you like to pick up where we left off?';
+          addAI(starter);speak(starter);
+          showQuick(['Continue our conversation','Start a new conversation']);
+          return;
+        }
+        // Session alive but no saved chat (e.g. other tab) — just start fresh below
       } else {
         // Session expired or server restarted (404/500) — clear stale cookie and start fresh
         deleteCookie('hp_session_'+flow);
@@ -461,6 +490,7 @@ async function startAgent(flow){
 }
 function goBack(){
   deleteCookie('hp_session_'+currentFlow);
+  clearHistory(currentFlow);
   voiceModeActive=false;isSpeaking=false;
   window.speechSynthesis&&window.speechSynthesis.cancel();
   try{recognition&&recognition.stop();}catch(e){}
@@ -486,7 +516,9 @@ function continueConversation(){
 // ── Message rendering ──────────────────────────────────────────────────────────
 function fmt(t){
   return t
-    .replace(/\[ACTION:[^\]]+\]/g,'')
+    .replace(/\[ACTION:[^\]]+\]\.?/g,'')
+    .replace(/[ \t]+\n/g,'\n')
+    .replace(/\n{3,}/g,'\n\n')
     .trim()
     .replace(/\*\*(.*?)\*\*/g,'<strong>$1</strong>')
     .replace(/\n/g,'<br>');
@@ -508,7 +540,8 @@ function addAI(text){
 function addUser(text){
   const area=document.getElementById('chat-area');
   const d=document.createElement('div');d.className='msg user';
-  d.innerHTML='<div class="avatar u-av"><i class="ti ti-user" style="font-size:14px"></i></div><div class="bubble">'+text+'</div>';
+  d.innerHTML='<div class="avatar u-av"><i class="ti ti-user" style="font-size:14px"></i></div><div class="bubble"></div>';
+  d.querySelector('.bubble').textContent=text;
   area.appendChild(d);area.scrollTop=area.scrollHeight;
   const l=text.toLowerCase();
   if(l==='cat'||l.includes('a cat')||l.startsWith('cat')||l.includes('kitten'))currentPetType='cat';
@@ -559,6 +592,39 @@ function sendMsg(){
   handle(text);
 }
 async function handle(text){
+  // Restored session: replay the saved chat so the AI keeps its context
+  if(text==='Continue our conversation'){
+    const prev=loadHistory(currentFlow);
+    document.getElementById('chat-area').innerHTML='';
+    history=[];
+    prev.forEach(m=>{
+      const area=document.getElementById('chat-area');
+      const d=document.createElement('div');d.className='msg '+(m.role==='user'?'user':'ai');
+      d.innerHTML=m.role==='user'
+        ?'<div class="avatar u-av"><i class="ti ti-user" style="font-size:14px"></i></div><div class="bubble"></div>'
+        :'<div class="avatar ai-av">AI</div><div class="bubble">'+fmt(m.content)+'</div>';
+      if(m.role==='user')d.querySelector('.bubble').textContent=m.content;
+      area.appendChild(d);history.push(m);
+    });
+    const msg='Great, let\'s carry on! What would you like to do next?';
+    addAI(msg);speak(msg);
+    if(pendingCheckout)showQuick(['Ready to checkout','I have another question']);
+    return;
+  }
+  // "After-sales support" button: the customer hasn't described anything yet,
+  // so answer with a fixed open question instead of letting the AI assume bad news.
+  if(text==='After-sales support'){
+    addUser(text);
+    const msg="Of course, I'm here to help. Could you tell me a little about what's going on with your pet?";
+    history.push({role:'user',content:text},{role:'assistant',content:msg});saveHistory();
+    addAI(msg);speak(msg);
+    return;
+  }
+  if(text==='Start a new conversation'){
+    deleteCookie('hp_session_'+currentFlow);clearHistory(currentFlow);
+    startAgent(currentFlow);
+    return;
+  }
   // "Ready to checkout" — re-show last form, no AI call needed
   if((text==='Ready to checkout'||text==='Ready to complete my purchase')&&pendingCheckout){
     addUser(text);
@@ -585,7 +651,7 @@ async function handle(text){
     return;
   }
   addUser(text);
-  history.push({role:'user',content:text});
+  history.push({role:'user',content:text});saveHistory();
   isLoading=true;
   document.getElementById('send-btn').disabled=true;
   showTyping();
@@ -602,7 +668,8 @@ async function handle(text){
     if(data.session_id){sessionId=data.session_id;setCookie('hp_session_'+currentFlow,sessionId,2);}
     if(data.stage)currentStage=data.stage;
     if(data.safety_level)showSafetyBanner(data.safety_level);
-    history.push({role:'assistant',content:reply});
+    if(data.customer)rememberCustomer(data.customer);
+    history.push({role:'assistant',content:reply});saveHistory();
     removeTyping();
     addAI(reply);
     speak(reply);
@@ -771,6 +838,7 @@ function showAppointmentForm(){
       <input class="field-full" id="ap-reason" placeholder="Reason for visit (e.g. View a British Shorthair kitten, After-sales support)"/>
       <button class="submit-btn" onclick="submitAppointment()"><i class="ti ti-check"></i> Confirm Appointment</button>
     </div>`;
+  prefill({'ap-name':'name','ap-phone':'phone','ap-email':'email','ap-reason':'reason','ap-store':'preferred_store'});
 }
 
 const ALL_SLOTS=['11:00 AM','11:30 AM','12:00 PM','12:30 PM','1:00 PM','1:30 PM','2:00 PM','2:30 PM','3:00 PM','3:30 PM','4:00 PM','4:30 PM','5:00 PM','5:30 PM','6:00 PM','6:30 PM','7:00 PM','7:30 PM'];
@@ -812,6 +880,7 @@ async function submitAppointment(){
     errEl.style.display='flex';errMsg.textContent='Please fill in all fields.';return;
   }
   errEl.style.display='none';
+  rememberCustomer({name,phone,email});
   const btn=document.querySelector('#action-area .submit-btn');btn.disabled=true;btn.innerHTML='Booking...';
   try{
     const res=await fetch('/appointment',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,phone,email,store,date,time,reason})});
@@ -824,6 +893,7 @@ async function submitAppointment(){
       return;
     }
     document.getElementById('action-area').innerHTML='';
+    pendingCheckout=null;
     const storeShort=store.split(' - ')[0];
     showSuccess('Appointment Confirmed!','Your appointment ID is:',data.appt_id,email,storeShort+' on '+date+' at '+time+'. Please arrive 5 minutes early!');
     speak('Your appointment is confirmed! We look forward to seeing you at Happy Paws!');
@@ -833,7 +903,7 @@ async function submitAppointment(){
       document.getElementById('agent-view').style.display='block';
       const msg='Your appointment is all set! Do you have any other questions, or is there anything else I can help you with?';
       addAI(msg);speak(msg);
-      showQuick(['Ready to checkout','I have another question',"No thanks, I'm done"]);
+      showQuick(['Yes, I have a question',"No thanks, I'm done"]);
     },3000);
   }catch(err){
     errEl.style.display='flex';errMsg.textContent='Something went wrong. Please try again.';
@@ -853,7 +923,7 @@ function showCheckout(item,itemPrice,method){
     :[];
   const addonHtml=addonSuggestions.length?`
     <div class="section-label">Add Recommended Products</div>
-    ${addonSuggestions.map((a,i)=>`<label style="display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:13px;cursor:pointer"><input type="checkbox" id="addon-${i}" onchange="updateSummary('${item}',${itemPrice},'${method}',${isPet})" value="${a.price}" data-name="${a.name}"/> ${a.name} - $${a.price}</label>`).join('')}`:'';
+    ${addonSuggestions.map((a,i)=>`<label style="display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:13px;cursor:pointer"><input type="checkbox" id="addon-${i}" onchange="updateSummary('${jsq(item)}',${itemPrice},'${jsq(method)}',${isPet})" value="${a.price}" data-name="${a.name}"/> ${a.name} - $${a.price}</label>`).join('')}`:'';
 
   document.getElementById('action-area').innerHTML=`
     <div class="action-card">
@@ -875,7 +945,7 @@ function showCheckout(item,itemPrice,method){
         <div class="section-label">Delivery Address</div>
         <input class="field-full" id="co-addr" placeholder="Street address"/>
         <div class="field-row"><input id="co-city" placeholder="City"/><input id="co-zip" placeholder="Postal code"/></div>
-        <select class="field-full" id="co-area" onchange="updateSummary('${item}',${itemPrice},'${method}',${isPet})">
+        <select class="field-full" id="co-area" onchange="updateSummary('${jsq(item)}',${itemPrice},'${jsq(method)}',${isPet})">
           <option value="gta">Within GTA ($50 delivery fee)</option>
           <option value="ontario">Outside GTA, Ontario (calculated)</option>
         </select>
@@ -883,10 +953,11 @@ function showCheckout(item,itemPrice,method){
       `}
       <div class="section-label">Payment Information</div>
       <div id="square-card-container"><div class="sq-loading">Loading secure payment form...</div></div>
-      <button class="submit-btn" id="pay-btn" onclick="submitOrder('${item}',${itemPrice},'${method}',${isPet})">
+      <button class="submit-btn" id="pay-btn" onclick="submitOrder('${jsq(item)}',${itemPrice},'${jsq(method)}',${isPet})">
         <i class="ti ti-lock"></i> Confirm &amp; Pay
       </button>
     </div>`;
+  prefill({'co-name':'name','co-phone':'phone','co-email':'email','co-addr':'address','co-city':'city','co-zip':'postal_code'});
   initSquare();
 }
 
@@ -928,6 +999,7 @@ async function submitOrder(item,itemPrice,method,isPet){
     const stores=['Happy Paws Downtown','Happy Paws Midtown','Happy Paws East End'];
     deliveryFromStore=stores[Math.floor(Math.random()*stores.length)];
   }
+  rememberCustomer({name,phone,email});
   const btn=document.getElementById('pay-btn');
   const resetBtn=()=>{btn.disabled=false;btn.innerHTML='<i class="ti ti-lock"></i> Confirm &amp; Pay';};
   btn.disabled=true;btn.innerHTML='<i class="ti ti-loader"></i> Verifying card...';
@@ -1023,11 +1095,12 @@ function showProductCheckout(product,price,method){
       `}
       <div class="section-label">Payment Information</div>
       <div id="square-card-container"><div class="sq-loading">Loading secure payment form...</div></div>
-      <button class="submit-btn" id="pd-pay-btn" onclick="submitProductOrder('${product}',${ip},'${method}')">
+      <button class="submit-btn" id="pd-pay-btn" onclick="submitProductOrder('${jsq(product)}',${ip},'${jsq(method)}')">
         <i class="ti ti-lock"></i> Pay $${fmt2(total)} - Confirm Order
       </button>
     </div>`;
   if(isPickup){const d=document.getElementById('pd-date');if(d)d.min=new Date().toISOString().split('T')[0];}
+  prefill({'pd-name':'name','pd-phone':'phone','pd-email':'email','pd-addr':'address','pd-city':'city','pd-zip':'postal_code'});
   initSquare();
 }
 
@@ -1052,6 +1125,7 @@ async function submitProductOrder(product,itemPrice,method){
     if(!addr||!city||!zip){alert('Please fill in your delivery address.');return;}
     address=addr+', '+city+' '+zip;
   }
+  rememberCustomer({name,phone,email});
   const btn=document.getElementById('pd-pay-btn');
   const btnHtml=btn.innerHTML;
   const resetBtn=()=>{btn.disabled=false;btn.innerHTML=btnHtml;};
@@ -1091,9 +1165,20 @@ function showLeadForm(){
       <textarea class="field-full" id="lnotes" rows="2" placeholder="Any notes or questions..."></textarea>
       <button class="submit-btn" onclick="submitLead()"><i class="ti ti-send"></i> Submit - we will follow up within 24h</button>
     </div>`;
+  prefill({'ln':'name','lp':'phone','le':'email'});
 }
-function submitLead(){
-  const name=document.getElementById('ln').value.trim()||'there';
+async function submitLead(){
+  const rawName=document.getElementById('ln').value.trim();
+  const phone=document.getElementById('lp').value.trim();
+  const email=document.getElementById('le').value.trim();
+  const notes=document.getElementById('lnotes').value.trim();
+  if(!rawName||(!phone&&!email)){alert('Please enter your name and a phone number or email.');return;}
+  rememberCustomer({name:rawName,phone,email});
+  const name=rawName;
+  try{
+    await fetch('/contact',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({name,phone,email,inquiry:'[Lead from '+(FLOW_LABELS[currentFlow]||currentFlow)+' chat] '+(notes||'Please follow up.')})});
+  }catch(e){alert('Something went wrong. Please try again.');return;}
   document.getElementById('action-area').innerHTML='';
   const msg='Thank you, '+name+'! Your details are saved and our team will reach out within 24 hours. Is there anything else I can help you with?';
   addAI(msg);speak(msg);
@@ -1101,7 +1186,10 @@ function submitLead(){
 }
 
 // ── Contact modal ──────────────────────────────────────────────────────────────
-function openContactModal(){document.getElementById('contact-modal').classList.add('open');}
+function openContactModal(){
+  prefill({'cm-name':'name','cm-phone':'phone','cm-email':'email'});
+  document.getElementById('contact-modal').classList.add('open');
+}
 function closeContactModal(){document.getElementById('contact-modal').classList.remove('open');}
 async function submitContact(){
   const name=document.getElementById('cm-name').value.trim();
@@ -1109,6 +1197,7 @@ async function submitContact(){
   const email=document.getElementById('cm-email').value.trim();
   const inquiry=document.getElementById('cm-inquiry').value.trim();
   if(!name||!email||!inquiry){alert('Please fill in name, email, and inquiry.');return;}
+  rememberCustomer({name,phone,email});
   const btn=document.querySelector('#contact-modal .submit-btn');btn.disabled=true;btn.innerHTML='Sending...';
   try{
     await fetch('/contact',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,phone,email,inquiry})});

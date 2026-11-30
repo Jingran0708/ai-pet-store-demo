@@ -10,11 +10,13 @@ Flow:
    - monitor/routine   → inject safety disclaimer into prompt, call AI normally
 3. Build enriched prompt (base + state context + safety injection)
 4. Call AI
+   (first: extract customer facts from the conversation into session state)
 5. Update session state
-6. Return reply + session metadata
+6. Return reply + session metadata + known customer info (for form pre-fill)
 """
 from fastapi import APIRouter, Request, HTTPException
 from agents import get_prompt
+from services.extract_service import extract_facts
 from services.ai_service import chat as ai_chat
 from services import session_service as sess
 from services import safety_service as safety
@@ -88,17 +90,23 @@ async def chat(request: Request):
     # ── 3. If pre-built reply exists, skip AI call ─────────────────────────────
     if pre_built_reply:
         # Still update session state from the exchange
-        sess.extract_state_from_reply(session_id, user_text, pre_built_reply)
+        facts = await extract_facts(messages)
+        sess.extract_state_from_reply(session_id, user_text, pre_built_reply, facts)
         current = sess.get_session(session_id)
         return {
             "choices":      [{"message": {"content": pre_built_reply}}],
             "session_id":   session_id,
+            "customer":     sess.get_customer_info(session_id),
             "stage":        current["stage"] if current else "unknown",
             "safety_level": classification["severity"] if flow == "diagnose" else None,
             "auto_escalated": True,
         }
 
-    # ── 4. Build enriched prompt and call AI ───────────────────────────────────
+    # ── 4. Extract facts first, so the reply already knows what was just said ──
+    #    (e.g. "2 bags of X delivered" -> don't ask quantity / delivery again)
+    facts = await extract_facts(messages)
+    sess.extract_state_from_reply(session_id, user_text, "", facts)
+
     base_prompt   = get_prompt(flow)
     state_context = sess.build_state_context(session_id)
     full_prompt   = base_prompt + state_context + safety_injection
@@ -108,13 +116,14 @@ async def chat(request: Request):
     except RuntimeError as exc:
         raise HTTPException(status_code=502, detail=str(exc))
 
-    # ── 5. Update session state ────────────────────────────────────────────────
+    # ── 5. Update session state (stage changes from action tags) ──────────────
     sess.extract_state_from_reply(session_id, user_text, reply)
     current = sess.get_session(session_id)
 
     return {
         "choices":      [{"message": {"content": reply}}],
         "session_id":   session_id,
+        "customer":     sess.get_customer_info(session_id),
         "stage":        current["stage"] if current else "unknown",
         "safety_level": (
             classification["severity"]

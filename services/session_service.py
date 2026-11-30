@@ -99,10 +99,23 @@ def _empty_state(flow: str) -> dict:
             "confirmed_pet":   None,
             "days_since_purchase": None,
             "symptoms":        None,
-            # shared
+            # after-sales pet info
+            "pet_name":        None,
+            "pet_breed":       None,
+            "pet_gender":      None,
+            "pet_age":         None,
+            "purchase_store":  None,
+            "purchase_when":   None,
+            # appointment preferences
+            "preferred_store": None,
+            "preferred_time":  None,
+            # shared customer info (used to pre-fill forms)
             "customer_name":   None,
             "customer_email":  None,
             "customer_phone":  None,
+            "address":         None,
+            "city":            None,
+            "postal_code":     None,
         },
         # safety tracking (diagnose flow)
         "safety": {
@@ -162,10 +175,12 @@ def update_session(session_id: str, updates: dict) -> Optional[dict]:
     return state
 
 
-def extract_state_from_reply(session_id: str, user_text: str, ai_reply: str) -> dict:
+def extract_state_from_reply(session_id: str, user_text: str, ai_reply: str,
+                             facts: Optional[dict] = None) -> dict:
     """
-    Automatically detect and store facts from the conversation.
-    Called after every AI reply to keep collected fields up to date.
+    Store facts extracted from the conversation (see services/extract_service.py)
+    and advance the stage based on action tags in the AI reply.
+    Newer facts overwrite older ones, so corrections by the customer stick.
     Returns the updated state.
     """
     state = get_session(session_id)
@@ -173,81 +188,9 @@ def extract_state_from_reply(session_id: str, user_text: str, ai_reply: str) -> 
         return {}
 
     updates = {}
-    u = user_text.lower()
-    r = ai_reply.lower()
-
-    collected = state["collected"]
-    flow      = state["flow"]
-
-    # ── Pet type ──────────────────────────────────────────────────────────────
-    if collected["pet_type"] is None and flow == "buy-pet":
-        if any(w in u for w in ["cat", "kitten"]):
-            updates["collected.pet_type"] = "cat"
-        elif any(w in u for w in ["dog", "puppy"]):
-            updates["collected.pet_type"] = "dog"
-
-    # ── Experience ────────────────────────────────────────────────────────────
-    if collected["experience"] is None and flow == "buy-pet":
-        if any(w in u for w in ["first time", "first-time", "never had", "no experience", "beginner", "new to"]):
-            updates["collected.experience"] = "first-time"
-        elif any(w in u for w in ["experienced", "had pets", "have had", "owned", "previous"]):
-            updates["collected.experience"] = "experienced"
-
-    # ── Living situation ───────────────────────────────────────────────────────
-    if collected["living"] is None and flow == "buy-pet":
-        if any(w in u for w in ["apartment", "condo", "flat", "studio"]):
-            updates["collected.living"] = "apartment"
-        elif any(w in u for w in ["house", "home", "backyard", "garden"]):
-            updates["collected.living"] = "house"
-
-    # ── Budget ────────────────────────────────────────────────────────────────
-    if collected["budget"] is None and flow == "buy-pet":
-        import re
-        # Match patterns like "$800", "$800-1200", "800 to 1200", "around $1000"
-        budget_match = re.search(r"\$?\d{3,4}(?:\s*[-–to]+\s*\$?\d{3,4})?", u)
-        if budget_match:
-            updates["collected.budget"] = budget_match.group(0).strip()
-
-    # ── Lifestyle ─────────────────────────────────────────────────────────────
-    if collected["lifestyle"] is None and flow == "buy-pet":
-        if any(w in u for w in ["active", "energetic", "outdoor", "run", "hike", "sport"]):
-            updates["collected.lifestyle"] = "active"
-        elif any(w in u for w in ["calm", "quiet", "relax", "laid back", "homebody"]):
-            updates["collected.lifestyle"] = "calm"
-        elif any(w in u for w in ["busy", "work a lot", "travel", "not home much"]):
-            updates["collected.lifestyle"] = "busy"
-
-    # ── Purchase method ───────────────────────────────────────────────────────
-    if collected["purchase_method"] is None and flow == "buy-pet":
-        if "delivery" in u or "deliver" in u or "home delivery" in u:
-            updates["collected.purchase_method"] = "delivery"
-        elif "pick up" in u or "pickup" in u or "collect" in u:
-            updates["collected.purchase_method"] = "pickup"
-        elif "in person" in u or "visit" in u or "see" in u:
-            updates["collected.purchase_method"] = "visit"
-
-    # ── Visit reason (appointment flow) ───────────────────────────────────────
-    if collected["visit_reason"] is None and flow == "appointment":
-        if any(w in u for w in ["see", "view", "look at", "specific pet"]):
-            updates["collected.visit_reason"] = "see_pet"
-        elif any(w in u for w in ["browse", "look around", "shopping"]):
-            updates["collected.visit_reason"] = "browse"
-        elif any(w in u for w in ["after-sales", "after sales", "issue", "problem", "sick", "unwell"]):
-            updates["collected.visit_reason"] = "after_sales"
-
-    # ── Purchased from us (diagnose flow) ─────────────────────────────────────
-    if collected["purchased_from_us"] is None and flow == "diagnose":
-        if any(w in u for w in ["yes", "yeah", "yep", "from happy paws", "from you", "from your"]):
-            updates["collected.purchased_from_us"] = True
-        elif any(w in u for w in ["no", "nope", "not from", "elsewhere", "other store"]):
-            updates["collected.purchased_from_us"] = False
-
-    # ── Order number (diagnose flow) ──────────────────────────────────────────
-    if collected["order_number"] is None and flow == "diagnose":
-        import re
-        order_match = re.search(r"\bHP\d{5}\b", u.upper())
-        if order_match:
-            updates["collected.order_number"] = order_match.group(0)
+    for key, value in (facts or {}).items():
+        if key in state["collected"] and value not in (None, ""):
+            updates[f"collected.{key}"] = value
 
     # ── Stage advancement based on action tags in AI reply ────────────────────
     if "[ACTION:CHECKOUT" in ai_reply:
@@ -266,68 +209,82 @@ def extract_state_from_reply(session_id: str, user_text: str, ai_reply: str) -> 
     return get_session(session_id)
 
 
+_CONTEXT_LABELS = {
+    # buy-pet
+    "pet_type": "Wants to buy a", "experience": "Owner experience", "living": "Living situation",
+    "family": "Family situation", "budget": "Budget", "lifestyle": "Lifestyle",
+    "selected_breed": "Breed chosen", "selected_kitten": "Specific pet chosen",
+    "purchase_method": "Purchase method",
+    # products
+    "product_name": "Product wanted", "quantity": "Quantity", "delivery_method": "Product delivery/pickup",
+    # appointments
+    "visit_reason": "Visit reason", "preferred_store": "Preferred store", "preferred_time": "Preferred time",
+    # after-sales
+    "pet_name": "Their pet's name", "pet_breed": "Their pet's breed", "pet_gender": "Their pet's gender",
+    "pet_age": "Their pet's age", "purchased_from_us": "Pet bought from Happy Paws",
+    "purchase_store": "Bought at store", "purchase_when": "Bought when", "symptoms": "Symptoms reported",
+    "order_number": "Order number",
+    # customer
+    "customer_name": "Customer name", "customer_phone": "Customer phone", "customer_email": "Customer email",
+    "address": "Address", "city": "City", "postal_code": "Postal code",
+}
+
+_BUY_PET_INTAKE = ["pet_type", "experience", "living", "family", "budget", "lifestyle"]
+
+
 def build_state_context(session_id: str) -> str:
     """
     Build a short context string injected into the system prompt.
-    This tells the AI what has already been collected so it never re-asks.
+    Lists everything the customer has already told us so the AI never re-asks.
     """
     state = get_session(session_id)
     if not state:
         return ""
 
     c = state["collected"]
-    flow = state["flow"]
-    lines = ["\n\n--- CONVERSATION STATE (do not re-ask collected info) ---"]
+    lines = ["\n\n--- KNOWN FROM THIS CONVERSATION (never ask for these again) ---"]
+    for key, label in _CONTEXT_LABELS.items():
+        value = c.get(key)
+        if value not in (None, ""):
+            lines.append(f"{label}: {value}")
 
-    if flow == "buy-pet":
-        if c["pet_type"]:       lines.append(f"Pet type confirmed: {c['pet_type']}")
-        if c["experience"]:     lines.append(f"Owner experience: {c['experience']}")
-        if c["living"]:         lines.append(f"Living situation: {c['living']}")
-        if c["family"]:         lines.append(f"Family situation: {c['family']}")
-        if c["budget"]:         lines.append(f"Budget confirmed: {c['budget']}")
-        if c["lifestyle"]:      lines.append(f"Lifestyle: {c['lifestyle']}")
-        if c["selected_breed"]: lines.append(f"Breed selected: {c['selected_breed']}")
-        if c["selected_kitten"]:lines.append(f"Kitten chosen: {c['selected_kitten']}")
-        if c["purchase_method"]:lines.append(f"Purchase method: {c['purchase_method']}")
-
-        # Tell the AI which intake questions are still missing
-        missing = []
-        if not c["experience"]:  missing.append("owner experience")
-        if not c["living"]:      missing.append("living situation")
-        if not c["family"]:      missing.append("family situation")
-        if not c["budget"]:      missing.append("budget")
-        if not c["lifestyle"]:   missing.append("lifestyle")
+    if state["flow"] == "buy-pet":
+        missing = [k.replace("_", " ") for k in _BUY_PET_INTAKE if not c.get(k)]
         if missing:
-            lines.append(f"Still need to collect: {', '.join(missing)}")
+            lines.append(f"Intake still unknown: {', '.join(missing)}")
         else:
             lines.append("All intake info collected. Proceed to recommendation if not yet done.")
-
-    elif flow == "appointment":
-        if c["visit_reason"]: lines.append(f"Visit reason: {c['visit_reason']}")
-
-    elif flow == "products":
-        if c["product_name"]:    lines.append(f"Product of interest: {c['product_name']}")
-        if c["quantity"]:        lines.append(f"Quantity: {c['quantity']}")
-        if c["delivery_method"]: lines.append(f"Delivery method: {c['delivery_method']}")
-
-    elif flow == "diagnose":
-        if c["purchased_from_us"] is True:  lines.append("Purchase verified: YES from Happy Paws")
-        if c["purchased_from_us"] is False: lines.append("Purchase verified: NOT from Happy Paws — recommend vet only")
-        if c["order_number"]:      lines.append(f"Order number: {c['order_number']}")
-        if c["purchase_email"]:    lines.append(f"Purchase email: {c['purchase_email']}")
-        if c["confirmed_pet"]:     lines.append(f"Pet confirmed: {c['confirmed_pet']}")
-        if c["symptoms"]:          lines.append(f"Reported symptoms: {c['symptoms']}")
-
-    # Shared customer info
-    if c["customer_name"]:  lines.append(f"Customer name: {c['customer_name']}")
-    if c["customer_email"]: lines.append(f"Customer email: {c['customer_email']}")
 
     if state.get("escalated"):
         lines.append(f"Note: customer has requested human escalation {state['escalation_count']} time(s).")
 
-    lines.append(f"Turn count: {state['turn_count']}")
-    lines.append("--- END STATE ---")
+    lines.append("--- END ---")
     return "\n".join(lines)
+
+
+def get_customer_info(session_id: str) -> dict:
+    """Customer details known so far, used by the frontend to pre-fill forms."""
+    state = get_session(session_id)
+    if not state:
+        return {}
+    c = state["collected"]
+    reason = c.get("visit_reason")
+    if not reason and c.get("selected_kitten"):
+        reason = f"Visit {c['selected_kitten']}"
+    if not reason and c.get("symptoms"):
+        pet = c.get("pet_name") or "my pet"
+        reason = f"After-sales health check for {pet}: {c['symptoms']}"
+    info = {
+        "name":           c.get("customer_name"),
+        "phone":          c.get("customer_phone"),
+        "email":          c.get("customer_email"),
+        "address":        c.get("address"),
+        "city":           c.get("city"),
+        "postal_code":    c.get("postal_code"),
+        "reason":         reason,
+        "preferred_store": c.get("preferred_store"),
+    }
+    return {k: v for k, v in info.items() if v not in (None, "")}
 
 
 def get_session_summary(session_id: str) -> dict:
