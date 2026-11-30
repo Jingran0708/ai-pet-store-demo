@@ -13,9 +13,7 @@ OPENAI_MODEL:       str   = "gpt-4o-mini"
 OPENAI_MAX_TOKENS:  int   = 600
 OPENAI_TEMPERATURE: float = 0.7
 
-# Email
-GMAIL_SENDER:       str = os.getenv("GMAIL_SENDER", "").strip()
-GMAIL_APP_PASSWORD: str = os.getenv("GMAIL_APP_PASSWORD", "").strip()
+# Email (sent via Resend; RESEND_API_KEY is read in services/email_service.py)
 STORE_EMAIL:        str = os.getenv("STORE_EMAIL", "").strip()
 
 # Square payments (sandbox or production)

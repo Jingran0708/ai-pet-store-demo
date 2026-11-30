@@ -36,39 +36,58 @@ def _base_layout(header_title: str, header_sub: str, body_html: str) -> str:
     </div>"""
 
 
-def send(to_addr: str, subject: str, html_body: str) -> str:
-    """Send an HTML email via Resend API."""
+def _send_one(recipient: str, subject: str, html_body: str) -> str:
+    """Send one email via Resend. Returns '' on success, or an error message."""
+    payload = json.dumps({
+        "from": SENDER,
+        "to": [recipient],
+        "subject": subject,
+        "html": html_body,
+    }).encode("utf-8")
+    req = urllib.request.Request(
+        "https://api.resend.com/emails",
+        data=payload,
+        headers={
+            "Authorization": f"Bearer {RESEND_API_KEY}",
+            "Content-Type": "application/json",
+            # Cloudflare in front of Resend blocks urllib's default UA (error 1010)
+            "User-Agent": "HappyPaws/1.0",
+        },
+        method="POST",
+    )
     try:
-        recipients = list({to_addr, STORE_EMAIL} - {""})
-        for recipient in recipients:
-            payload = json.dumps({
-                "from": SENDER,
-                "to": [recipient],
-                "subject": subject,
-                "html": html_body,
-            }).encode("utf-8")
-
-            req = urllib.request.Request(
-                "https://api.resend.com/emails",
-                data=payload,
-                headers={
-                    "Authorization": f"Bearer {RESEND_API_KEY}",
-                    "Content-Type": "application/json",
-                    # Cloudflare in front of Resend blocks urllib's default UA (error 1010)
-                    "User-Agent": "HappyPaws/1.0",
-                },
-                method="POST",
-            )
-            with urllib.request.urlopen(req, context=_SSL_CTX) as resp:
-                resp.read()
-        return "sent"
+        with urllib.request.urlopen(req, context=_SSL_CTX, timeout=15) as resp:
+            resp.read()
+        return ""
     except urllib.error.HTTPError as e:
-        body = e.read().decode()
-        print(f"[email] send failed: HTTP {e.code} - {body}")
-        return f"failed: HTTP {e.code} - {body}"
+        return f"HTTP {e.code} - {e.read().decode()}"
     except Exception as exc:
-        print(f"[email] send failed: {exc}")
-        return f"failed: {exc}"
+        return str(exc)
+
+
+def send(to_addr: str, subject: str, html_body: str) -> str:
+    """
+    Send an HTML email to the customer and the store, independently:
+    one failing does not stop the other.
+    Returns 'sent', 'partial: <errors>' or 'failed: <errors>'.
+    """
+    recipients = [r for r in dict.fromkeys([to_addr, STORE_EMAIL]) if r]
+    if not recipients:
+        return "failed: no recipients"
+
+    errors = []
+    for recipient in recipients:
+        err = _send_one(recipient, subject, html_body)
+        if err:
+            label = "store" if recipient == STORE_EMAIL else "customer"
+            print(f"[email] send to {label} failed: {err}")
+            errors.append(f"{label}: {err}")
+
+    if not errors:
+        return "sent"
+    if len(errors) < len(recipients):
+        return "partial: " + "; ".join(errors)
+    return "failed: " + "; ".join(errors)
 
 
 def send_appointment_confirmation(
