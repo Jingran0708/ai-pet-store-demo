@@ -1,0 +1,54 @@
+"""
+routers/inventory.py
+POST /quote           — server-side price + availability for a product order
+GET  /starter-food    — food suggested at pet checkout, priced from the catalogue
+GET  /inventory       — stock of every product at every store (demo / staff view)
+POST /inventory/reset — restore demo stock levels
+"""
+from fastapi import APIRouter, Request
+from data.loader import products, starter_food
+from services import inventory_service as inv
+
+router = APIRouter()
+
+
+@router.post("/quote")
+async def quote(request: Request):
+    body   = await request.json()
+    method = body.get("method", "delivery")
+    items, bad = inv.parse_items(body.get("items", ""))
+    if bad or not items:
+        return {"success": False, "error": "Sorry, I couldn't match some items: " + ", ".join(bad or ["(none)"])}
+    q = inv.quote_products(items, method)
+    return {"success": True, "items": items, **q}
+
+
+@router.get("/starter-food")
+def get_starter_food(pet_type: str = "cat"):
+    cat = products()
+    out = []
+    for f in starter_food().get(pet_type, []):
+        sku = f["sku"]
+        if sku in cat:
+            total = sum(inv.stock_by_store(sku).values())
+            out.append({"sku": sku, "name": cat[sku]["name"], "price": cat[sku]["price"], "in_stock": total > 0})
+    return {"items": out}
+
+
+@router.get("/inventory")
+def get_inventory():
+    levels = inv.all_levels()
+    return {
+        "stores": list(levels.keys()),
+        "products": [
+            {"sku": sku, "name": p["name"], "price": p["price"],
+             "stock": {store: lv.get(sku, 0) for store, lv in levels.items()}}
+            for sku, p in products().items()
+        ],
+    }
+
+
+@router.post("/inventory/reset")
+def reset_inventory():
+    inv.reset_all()
+    return {"success": True}

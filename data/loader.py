@@ -38,8 +38,17 @@ def dog_breeds() -> dict:
     return _load("dog_breeds.json")
 
 @lru_cache(maxsize=1)
+def starter_food() -> dict:
+    """{"cat": [{"sku","type"}], "dog": [...]} — food suggested at pet checkout."""
+    return _load("starter_food.json")
+
 def kitten_food() -> list:
-    return _load("kitten_food.json")
+    """Kitten starter food with name/price from the catalogue (kept for older imports)."""
+    cat = products()
+    return [
+        {"sku": f["sku"], "type": f["type"], "name": cat[f["sku"]]["name"], "price": cat[f["sku"]]["price"]}
+        for f in starter_food()["cat"] if f["sku"] in cat
+    ]
 
 @lru_cache(maxsize=1)
 def policies() -> dict:
@@ -108,12 +117,13 @@ def build_kitten_food_prompt() -> str:
 
 
 def build_product_catalogue_prompt() -> str:
-    stock_label = {"in_stock": "In stock", "low_stock": "Low stock", "out_of_stock": "Out of stock"}
-    lines = ["PRODUCT CATALOGUE:"]
+    """Static catalogue snapshot for agents without tool calling (phone agent)."""
+    from services.inventory_service import stock_by_store  # lazy: avoids import cycle
+    lines = ["PRODUCT CATALOGUE (stock at startup; total across stores):"]
     for sku, p in products().items():
-        stock = stock_label.get(p["stock"], p["stock"])
-        qty   = f" ({p['stock_qty']} left)" if p.get("stock_qty") else ""
-        lines.append(f"{sku} - {p['name']} - ${p['price']:.2f} - {stock}{qty}.")
+        total = sum(stock_by_store(sku).values())
+        stock = "Out of stock" if total == 0 else ("Low stock" if total <= 3 else "In stock")
+        lines.append(f"{sku} - {p['name']} - ${p['price']:.2f} - {stock}.")
     return " ".join(lines)
 
 

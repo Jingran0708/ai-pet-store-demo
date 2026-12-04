@@ -1,24 +1,24 @@
 """
 routers/orders.py
 GET  /square-config — public Square IDs for the Web Payments SDK.
-POST /order — calculate pricing, charge via Square, send confirmation email.
+POST /order — price on the server, reserve stock, charge via Square, send confirmation.
+
+Prices are NEVER taken from the client:
+  - products and food add-ons: catalogue price (data/json/products.json)
+  - pets: the agreed price must sit inside the breed's price range
+Order of operations: validate + price -> reserve stock -> charge -> (release stock if charge fails) -> email.
 """
+from typing import List, Optional
+
 from fastapi import APIRouter, Request
+from data.loader import cat_breeds, dog_breeds, get_store_phone
+from services import inventory_service as inv
 from services.pricing_service import calculate_order, make_order_id
 from services.email_service import send_order_confirmation
 from services.payment_service import create_payment
-from config import (
-    STORES, SQUARE_ENABLED, SQUARE_APPLICATION_ID, SQUARE_LOCATION_ID, SQUARE_ENVIRONMENT,
-)
+from config import SQUARE_ENABLED, SQUARE_APPLICATION_ID, SQUARE_LOCATION_ID, SQUARE_ENVIRONMENT
 
 router = APIRouter()
-
-
-def _store_phone(store_name: str) -> str:
-    for s in STORES:
-        if s["name"] in store_name:
-            return s["phone"]
-    return "416-555-0101"
 
 
 @router.get("/square-config")
@@ -31,52 +31,125 @@ def square_config():
     }
 
 
+def _fail(msg: str) -> dict:
+    return {"success": False, "error": msg}
+
+
+def _find_breed(description: str) -> Optional[dict]:
+    text = (description or "").lower()
+    for breeds in (cat_breeds(), dog_breeds()):
+        for name, b in breeds.items():
+            if name.lower() in text:
+                return {"name": name, **b}
+    return None
+
+
+def _pick_store(items: List[dict], method: str, pickup_store: str) -> (Optional[str], str):
+    """Return (store, error). Pickup: the chosen store must have the items.
+    Delivery: ship from the first store that has everything."""
+    able = inv.stores_that_can_fulfil(items) if items else inv.store_names()
+    if method == "pickup":
+        store = inv.match_store(pickup_store)
+        if not store:
+            return None, "Please choose a pickup store."
+        if store not in able:
+            others = ", ".join(s.replace("Happy Paws ", "") for s in able) or "none of our stores"
+            return None, f"Sorry, {store} doesn't have everything in stock right now. Available at: {others}."
+        return store, ""
+    if not able:
+        return None, "Sorry, no single store has all of these items in stock right now."
+    return able[0], ""
+
+
 @router.post("/order")
 async def place_order(request: Request):
     body = await request.json()
 
-    name                = body.get("name", "")
-    phone               = body.get("phone", "")
-    email               = body.get("email", "")
-    item                = body.get("item", "")
-    item_price          = float(body.get("item_price", 0) or 0)
-    addons              = body.get("addons", [])
-    method              = body.get("method", "delivery")
-    address             = body.get("address", "")
-    pickup_store        = body.get("pickup_store", "")
-    pickup_time         = body.get("pickup_time", "")
-    delivery_time       = body.get("delivery_time", "")
-    delivery_from_store = body.get("delivery_from_store", "Happy Paws Downtown")
-    source_id           = body.get("source_id", "")
-    is_pet              = body.get("is_pet", False)
-    is_gta              = body.get("is_gta", True)
+    kind          = body.get("kind", "product")       # "product" | "pet"
+    name          = body.get("name", "").strip()
+    phone         = body.get("phone", "").strip()
+    email         = body.get("email", "").strip()
+    method        = body.get("method", "delivery")
+    address       = body.get("address", "")
+    pickup_store  = body.get("pickup_store", "")
+    pickup_time   = body.get("pickup_time", "")
+    delivery_time = body.get("delivery_time", "")
+    source_id     = body.get("source_id", "")
+    is_gta        = bool(body.get("is_gta", True))
 
-    pricing  = calculate_order(item_price, addons, method, is_pet, is_gta)
-    order_id = make_order_id(email, item)
+    if method not in ("delivery", "pickup"):
+        return _fail("Please choose delivery or pickup.")
+    if not (name and phone and email):
+        return _fail("Please fill in your name, phone and email.")
+
+    # ── 1. Price on the server ────────────────────────────────────────────────
+    if kind == "pet":
+        description = body.get("item", "")
+        breed = _find_breed(description)
+        try:
+            pet_price = float(body.get("item_price", 0))
+        except (TypeError, ValueError):
+            pet_price = 0
+        if not breed:
+            return _fail("Sorry, we couldn't verify this pet. Please ask our agent to restart the checkout.")
+        if not (breed["price_min"] <= pet_price <= breed["price_max"]):
+            return _fail(f"The price for this {breed['name']} couldn't be verified. Please contact the store.")
+        stock_items, bad = inv.parse_items([{"sku": a.get("sku"), "qty": 1} for a in body.get("addons", [])])
+        if bad:
+            return _fail("Some add-on items are no longer available.")
+        addon_lines = inv.price_lines(stock_items)
+        pricing = calculate_order(
+            pet_price, [{"price": l["line_total"]} for l in addon_lines], method, is_pet=True, is_gta=is_gta,
+        )
+        item_label, item_price = description, pet_price
+        extra_lines = [{"name": l["name"], "price": f"{l['line_total']:.2f}"} for l in addon_lines]
+    else:
+        stock_items, bad = inv.parse_items(body.get("items", []))
+        if bad or not stock_items:
+            return _fail("Sorry, some items in your order couldn't be found.")
+        q = inv.quote_products(stock_items, method)
+        pricing = {k: q[k] for k in ("subtotal", "tax", "delivery_fee", "total")}
+        lines = q["lines"]
+        item_label = f"{lines[0]['name']} x{lines[0]['qty']}"
+        item_price = lines[0]["line_total"]
+        extra_lines = [{"name": f"{l['name']} x{l['qty']}", "price": f"{l['line_total']:.2f}"} for l in lines[1:]]
+
+    # ── 2. Pick the fulfilling store and reserve stock ────────────────────────
+    store, err = _pick_store(stock_items, method, pickup_store)
+    if err:
+        return _fail(err)
+    try:
+        inv.reserve(store, stock_items)
+    except inv.InsufficientStock:
+        return _fail("Sorry, an item just sold out at that store. Please refresh and try again.")
+
+    # ── 3. Charge ─────────────────────────────────────────────────────────────
+    order_id   = make_order_id(email, item_label)
     card_last4 = "****"
     payment_id = ""
-
-    # Charge the server-calculated total (never trust a client-sent total)
     if SQUARE_ENABLED:
         if not source_id:
-            return {"success": False, "error": "Missing card information."}
+            inv.release(store, stock_items)
+            return _fail("Missing card information.")
         payment = await create_payment(
             source_id=source_id, amount=pricing["total"],
-            note=f"Happy Paws {order_id}: {item}", buyer_email=email,
+            note=f"Happy Paws {order_id}: {item_label}", buyer_email=email,
         )
         if not payment["success"]:
-            return {"success": False, "error": payment["error"]}
+            inv.release(store, stock_items)
+            return _fail(payment["error"])
         card_last4 = payment["card_last4"]
         payment_id = payment["payment_id"]
 
+    # ── 4. Confirm ────────────────────────────────────────────────────────────
     email_status = send_order_confirmation(
         name=name, email=email, order_id=order_id,
-        item=item, item_price=item_price, addons=addons,
+        item=item_label, item_price=item_price, addons=extra_lines,
         tax=pricing["tax"], delivery_fee=pricing["delivery_fee"], total=pricing["total"],
         card_last4=card_last4, method=method,
-        address=address, pickup_store=pickup_store, pickup_time=pickup_time,
-        delivery_time=delivery_time, delivery_from_store=delivery_from_store,
-        store_phone=_store_phone(delivery_from_store), is_pet=is_pet,
+        address=address, pickup_store=store if method == "pickup" else "",
+        pickup_time=pickup_time, delivery_time=delivery_time, delivery_from_store=store,
+        store_phone=get_store_phone(store), is_pet=(kind == "pet"),
     )
 
     return {
@@ -84,8 +157,10 @@ async def place_order(request: Request):
         "order_id":     order_id,
         "payment_id":   payment_id,
         "demo_mode":    not SQUARE_ENABLED,
-        "total":        pricing["total"],
+        "store":        store,
+        "subtotal":     pricing["subtotal"],
         "tax":          pricing["tax"],
         "delivery_fee": pricing["delivery_fee"],
+        "total":        pricing["total"],
         "email_status": email_status,
     }

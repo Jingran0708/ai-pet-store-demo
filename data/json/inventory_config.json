@@ -1,0 +1,29 @@
+{
+  "Happy Paws Downtown": {
+    "adapter": "json",
+    "path": "data/inventory/downtown.json"
+  },
+  "Happy Paws Midtown": {
+    "adapter": "json",
+    "path": "data/inventory/midtown.json"
+  },
+  "Happy Paws East End": {
+    "adapter": "csv",
+    "path": "data/inventory/east_end.csv",
+    "sku_map": {
+      "RC-ACAT-2KG": "CAT001",
+      "WSK-WET-12": "CAT002",
+      "HSD-KIT-16": "CAT003",
+      "FF-PATE-24": "CAT004",
+      "RC-KIT-2KG": "CAT005",
+      "WSK-KIT-12": "CAT006",
+      "RC-ADOG-4KG": "DOG001",
+      "PED-WET-12": "DOG002",
+      "HSD-PUP-3": "DOG003",
+      "ORJ-DOG-2KG": "DOG004",
+      "TOY-FTHR": "ACC001",
+      "BRSH-SLK": "ACC002",
+      "FNT-SS": "ACC003"
+    }
+  }
+}

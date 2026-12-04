@@ -1,0 +1,30 @@
+{
+  "cat": [
+    {
+      "sku": "CAT005",
+      "type": "dry"
+    },
+    {
+      "sku": "CAT003",
+      "type": "dry"
+    },
+    {
+      "sku": "CAT006",
+      "type": "wet"
+    }
+  ],
+  "dog": [
+    {
+      "sku": "DOG001",
+      "type": "dry"
+    },
+    {
+      "sku": "DOG004",
+      "type": "dry"
+    },
+    {
+      "sku": "DOG002",
+      "type": "wet"
+    }
+  ]
+}

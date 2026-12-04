@@ -1,0 +1,19 @@
+{
+  "system": "HappyPOS JSON export",
+  "store": "Happy Paws Midtown",
+  "levels": {
+    "CAT001": 8,
+    "CAT002": 0,
+    "CAT003": 0,
+    "CAT004": 11,
+    "CAT005": 0,
+    "CAT006": 5,
+    "DOG001": 10,
+    "DOG002": 7,
+    "DOG003": 0,
+    "DOG004": 0,
+    "ACC001": 10,
+    "ACC002": 3,
+    "ACC003": 5
+  }
+}

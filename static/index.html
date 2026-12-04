@@ -268,11 +268,31 @@ function prefill(map){
     if(el.tagName==='SELECT'){
       const opt=[...el.options].find(o=>o.value&&o.text.toLowerCase().includes(String(v).toLowerCase()));
       if(opt){el.value=opt.value;el.dispatchEvent(new Event('change'));}
-    }else el.value=v;
+    }else el.value=key==='postal_code'?normalizePostal(v):v;
   });
 }
 // Escape a string for use inside '...' in an inline onclick="..." attribute
 function jsq(v){return String(v).replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/"/g,'&quot;').replace(/</g,'&lt;');}
+// Canadian postal code: letter-digit-letter digit-letter-digit, e.g. M5G 6H5.
+// D, F, I, O, Q, U are never used; W and Z never appear as the first letter.
+const CA_POSTAL_RE=/^[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTV-Z]\d[ABCEGHJ-NPRSTV-Z]\d$/;
+function normalizePostal(v){
+  const raw=String(v||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+  return raw.length===6?raw.slice(0,3)+' '+raw.slice(3):raw;
+}
+// Returns an error message, or '' if the postal code is valid for delivery
+function postalError(v){
+  const raw=String(v||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+  if(!CA_POSTAL_RE.test(raw))return 'Please enter a valid Canadian postal code, e.g. M5G 6H5.';
+  if(!'KLMNP'.includes(raw[0]))return 'Sorry, we currently deliver within Ontario only (postal codes starting with K, L, M, N or P).';
+  return '';
+}
+function fmtPostal(el){
+  el.value=el.value.toUpperCase().replace(/[^A-Z0-9 ]/g,'');
+  const raw=el.value.replace(/ /g,'');
+  if(raw.length>3)el.value=raw.slice(0,3)+' '+raw.slice(3,6);
+}
+
 // Chat history persistence so "Continue our conversation" keeps context after a reload
 function saveHistory(){try{sessionStorage.setItem('hp_hist_'+currentFlow,JSON.stringify(history));}catch(e){}}
 function loadHistory(flow){try{return JSON.parse(sessionStorage.getItem('hp_hist_'+flow)||'[]');}catch(e){return [];}}
@@ -632,7 +652,7 @@ async function handle(text){
     addAI(reShowMsg);speak(reShowMsg);
     const p=pendingCheckout;
     if(p.type==='pet')showCheckout(p.item,p.price,p.method);
-    else if(p.type==='product')showProductCheckout(p.item,p.price,p.method);
+    else if(p.type==='product')showProductCheckout(p.item,p.method);
     else if(p.type==='appt')showAppointmentForm();
     return;
   }
@@ -702,11 +722,11 @@ function checkAction(text){
     showCheckout(co[1],price,co[3]);return;
   }
   // Product order
-  const po=text.match(/\[ACTION:PRODUCT_ORDER\|([^|]+)\|([^|]+)\|([^\]]+)\]/);
+  const po=text.match(/\[ACTION:PRODUCT_ORDER\|([^|\]]+)(?:\|[^|\]]*)?\|\s*(delivery|pickup)\s*\]/i);
   if(po){
-    const price=safeNum(po[2]);
-    pendingCheckout={type:'product',item:po[1],price,method:po[3]};
-    showProductCheckout(po[1],price,po[3]);return;
+    const method=po[2].toLowerCase();
+    pendingCheckout={type:'product',item:po[1],method};
+    showProductCheckout(po[1],method);return;
   }
   // Appointment form
   if(text.includes('[ACTION:SHOW_APPT_FORM]')||text.includes('[ACTION:BOOK_APPOINTMENT]')){
@@ -758,7 +778,7 @@ function buildSummaryRows(itemName,itemPrice,addons,method,isPet,isGta){
 function getSelectedAddons(){
   const addons=[];
   document.querySelectorAll('[id^="addon-"]').forEach(cb=>{
-    if(cb.checked)addons.push({name:cb.dataset.name,price:parseFloat(cb.value)});
+    if(cb.checked)addons.push({sku:cb.dataset.sku,name:cb.dataset.name,price:parseFloat(cb.value)});
   });
   return addons;
 }
@@ -916,14 +936,7 @@ function showCheckout(item,itemPrice,method){
   const isPet=currentFlow==='buy-pet';
   const isPickup=method==='pickup';
   const storeOpts='<option value="">Select store...</option><option>Happy Paws Downtown - 123 King Street West</option><option>Happy Paws Midtown - 456 Yonge Street</option><option>Happy Paws East End - 789 Danforth Avenue</option>';
-  const addonSuggestions=isPet&&currentPetType==='cat'
-    ?[{name:'Royal Canin Kitten Dry Food 2kg',price:32.99},{name:'Hills Science Diet Kitten 1.6kg',price:28.99},{name:'Whiskas Kitten Wet Food 12-pack',price:16.99}]
-    :isPet&&currentPetType==='dog'
-    ?[{name:'Royal Canin Dog Food 4kg',price:45.99},{name:'Hills Science Diet Puppy 3kg',price:38.99}]
-    :[];
-  const addonHtml=addonSuggestions.length?`
-    <div class="section-label">Add Recommended Products</div>
-    ${addonSuggestions.map((a,i)=>`<label style="display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:13px;cursor:pointer"><input type="checkbox" id="addon-${i}" onchange="updateSummary('${jsq(item)}',${itemPrice},'${jsq(method)}',${isPet})" value="${a.price}" data-name="${a.name}"/> ${a.name} - $${a.price}</label>`).join('')}`:'';
+  const addonHtml='<div id="addon-box"></div>';
 
   document.getElementById('action-area').innerHTML=`
     <div class="action-card">
@@ -944,7 +957,7 @@ function showCheckout(item,itemPrice,method){
       `:`
         <div class="section-label">Delivery Address</div>
         <input class="field-full" id="co-addr" placeholder="Street address"/>
-        <div class="field-row"><input id="co-city" placeholder="City"/><input id="co-zip" placeholder="Postal code"/></div>
+        <div class="field-row"><input id="co-city" placeholder="City"/><input id="co-zip" placeholder="Postal code (e.g. M5G 6H5)" maxlength="7" autocapitalize="characters" oninput="fmtPostal(this)"/></div>
         <select class="field-full" id="co-area" onchange="updateSummary('${jsq(item)}',${itemPrice},'${jsq(method)}',${isPet})">
           <option value="gta">Within GTA ($50 delivery fee)</option>
           <option value="ontario">Outside GTA, Ontario (calculated)</option>
@@ -959,6 +972,26 @@ function showCheckout(item,itemPrice,method){
     </div>`;
   prefill({'co-name':'name','co-phone':'phone','co-email':'email','co-addr':'address','co-city':'city','co-zip':'postal_code'});
   initSquare();
+  if(isPet)loadStarterFood(item,itemPrice,method,isPet);
+}
+
+// Starter food suggestions, priced from the server catalogue (only in-stock items)
+async function loadStarterFood(item,itemPrice,method,isPet){
+  const lower=String(item).toLowerCase();
+  const type=currentPetType||(lower.includes('kitten')||lower.includes('cat')?'cat':(lower.includes('puppy')||lower.includes('dog')?'dog':''));
+  if(!type)return;
+  try{
+    const d=await (await fetch('/starter-food?pet_type='+type)).json();
+    const items=(d.items||[]).filter(a=>a.in_stock);
+    const box=document.getElementById('addon-box');
+    if(!box||!items.length)return;
+    const args="'"+jsq(item)+"',"+itemPrice+",'"+jsq(method)+"',"+isPet;
+    box.innerHTML='<div class="section-label">Add Recommended Products</div>'+items.map((a,i)=>
+      '<label style="display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:13px;cursor:pointer">'
+      +'<input type="checkbox" id="addon-'+i+'" onchange="updateSummary('+args+')" value="'+a.price+'" data-sku="'+a.sku+'" data-name="'+escHtml(a.name)+'"/> '
+      +escHtml(a.name)+' - $'+fmt2(a.price)+'</label>'
+    ).join('');
+  }catch(e){}
 }
 
 function updateSummary(item,itemPrice,method,isPet){
@@ -982,22 +1015,21 @@ async function submitOrder(item,itemPrice,method,isPet){
   const areaEl=document.getElementById('co-area');
   const isGta=!areaEl||areaEl.value==='gta';
   const{fee,total}=calcOrder(ip,addons,method,isPet,isGta);
-  let address='',pickupStore='',pickupTime='',deliveryTime='',deliveryFromStore='Happy Paws Downtown';
+  // The server picks the fulfilling store (pickup store, or a store with the add-ons in stock)
+  let address='',pickupStore='',pickupTime='',deliveryTime='';
   if(method==='pickup'){
     pickupStore=document.getElementById('co-store')?.value||'';
     pickupTime=document.getElementById('co-pickup-time')?.value||'';
     if(!pickupStore||!pickupTime){alert('Please select a pickup store and preferred pickup time.');return;}
-    deliveryFromStore=pickupStore;
   }else{
     const addr=document.getElementById('co-addr')?.value.trim()||'';
     const city=document.getElementById('co-city')?.value.trim()||'';
-    const zip=document.getElementById('co-zip')?.value.trim()||'';
+    const zip=normalizePostal(document.getElementById('co-zip')?.value);
     if(!addr||!city||!zip){alert('Please fill in your delivery address.');return;}
+    const zipErr=postalError(zip);if(zipErr){alert(zipErr);return;}
     address=addr+', '+city+' '+zip;
     deliveryTime=document.getElementById('co-delivery-time')?.value||'';
     if(isPet&&!deliveryTime){alert('Please enter your preferred delivery date and time.');return;}
-    const stores=['Happy Paws Downtown','Happy Paws Midtown','Happy Paws East End'];
-    deliveryFromStore=stores[Math.floor(Math.random()*stores.length)];
   }
   rememberCustomer({name,phone,email});
   const btn=document.getElementById('pay-btn');
@@ -1008,7 +1040,7 @@ async function submitOrder(item,itemPrice,method,isPet){
   btn.innerHTML='<i class="ti ti-loader"></i> Processing payment...';
   try{
     const res=await fetch('/order',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({name,phone,email,item,item_price:ip,addons,method,address,pickup_store:pickupStore,pickup_time:pickupTime,delivery_time:deliveryTime,delivery_from_store:deliveryFromStore,source_id:sourceId,is_pet:isPet,is_gta:isGta})});
+      body:JSON.stringify({kind:'pet',name,phone,email,item,item_price:ip,addons:addons.map(a=>({sku:a.sku})),method,address,pickup_store:pickupStore,pickup_time:pickupTime,delivery_time:deliveryTime,source_id:sourceId,is_gta:isGta})});
     const data=await res.json();
     if(!data.success){alert(data.error||'Payment failed. Please try again.');resetBtn();return;}
     document.getElementById('action-area').innerHTML='';
@@ -1029,57 +1061,53 @@ async function submitOrder(item,itemPrice,method,isPet){
 }
 
 // ── Product checkout ───────────────────────────────────────────────────────────
-// Parse multi-item product strings like "Royal Canin x1 + Whiskas x2|18.99"
-// or plain "Royal Canin Kitten Dry Food x2" with a single total price
-function parseProductItems(productStr, totalPrice){
-  // Try splitting on " + " to get individual items
-  const parts = productStr.split(/\s*\+\s*/);
-  if(parts.length > 1){
-    // Multiple items — distribute price proportionally if no individual prices given
-    // Just show each item name; use total for the summary row
-    return parts.map(p=>({name:p.trim(), price:null}));
-  }
-  return [{name:productStr.trim(), price:totalPrice}];
-}
+// Product orders are priced by the server (/quote): the AI only sends SKUs + quantities.
+let currentQuote=null;
+const STORE_ADDR={'Happy Paws Downtown':'123 King Street West, Toronto','Happy Paws Midtown':'456 Yonge Street, Toronto','Happy Paws East End':'789 Danforth Avenue, Toronto'};
+function escHtml(v){return String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
 
-function buildProductItemRows(productStr, totalPrice){
-  const items = parseProductItems(productStr, totalPrice);
-  if(items.length===1) return '<tr><td>'+items[0].name+'</td><td style="text-align:right">$'+fmt2(totalPrice)+'</td></tr>';
-  // Multiple items — show each name, subtotal at bottom
-  let rows = items.map(i=>'<tr><td style="color:#444">'+i.name+'</td><td style="text-align:right">—</td></tr>').join('');
-  rows += '<tr><td style="color:#6b6b6b;padding-top:4px">Subtotal</td><td style="text-align:right;padding-top:4px">$'+fmt2(totalPrice)+'</td></tr>';
-  return rows;
-}
-
-function showProductCheckout(product,price,method){
-  const ip=safeNum(price);
+async function showProductCheckout(itemsSpec,method){
   const isPickup=method==='pickup';
-  const{tax,fee,total}=calcOrder(ip,[],method,false,true);
-  const itemRows=buildProductItemRows(product,ip);
-  document.getElementById('action-area').innerHTML=`
+  const area=document.getElementById('action-area');
+  area.innerHTML='<div class="action-card"><div class="sq-loading">Checking prices and stock...</div></div>';
+  let q;
+  try{
+    q=await (await fetch('/quote',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items:itemsSpec,method})})).json();
+  }catch(e){q={success:false,error:'Could not load prices. Please try again.'};}
+  if(!q.success){
+    area.innerHTML='<div class="action-card"><div class="error-badge" style="display:flex"><i class="ti ti-alert-circle"></i> <span>'+escHtml(q.error)+'</span></div></div>';
+    return;
+  }
+  currentQuote={...q,method};
+  const rows=q.lines.map(l=>'<tr><td>'+escHtml(l.name)+' x'+l.qty+'</td><td style="text-align:right">$'+fmt2(l.line_total)+'</td></tr>').join('');
+  const able=q.available_stores;
+  const storeOpts='<option value="">Select pickup location...</option>'+Object.keys(STORE_ADDR).map(st=>{
+    const ok=able.includes(st);
+    return '<option value="'+st+'"'+(ok?'':' disabled')+'>'+st+' - '+STORE_ADDR[st]+(ok?' (in stock)':' (not available)')+'</option>';
+  }).join('');
+  const stockNote=able.length===0
+    ?'<div class="error-badge" style="display:flex"><i class="ti ti-alert-circle"></i> <span>Sorry, no single store has all of these items right now. Please adjust your order.</span></div>'
+    :(isPickup?'':'<div class="info-badge"><i class="ti ti-truck"></i> Ships from '+able[0].replace('Happy Paws ','')+'. Estimated delivery: 1-3 business days. Free delivery on orders over $60.</div>');
+  area.innerHTML=`
     <div class="action-card">
       <h3><i class="ti ti-shopping-bag"></i> ${isPickup?'Pickup & Purchase':'Online Order & Delivery'}</h3>
       <div class="mock-badge"><i class="ti ti-info-circle"></i> Demo mode - no real payment charged</div>
       <div class="order-summary-box" id="prod-summary">
         <div class="item-name">Order Summary</div>
         <table width="100%" style="font-size:13px" id="prod-summary-table">
-          ${itemRows}
-          <tr><td style="color:#6b6b6b">Tax (HST 13%)</td><td style="text-align:right">$${fmt2(tax)}</td></tr>
-          <tr><td style="color:#6b6b6b">Delivery Fee</td><td style="text-align:right">${fee===0?'FREE':'$'+fmt2(fee)}</td></tr>
-          <tr style="border-top:1px solid rgba(83,74,183,0.2)"><td style="padding-top:8px;font-weight:700;color:#534AB7">Total</td><td style="padding-top:8px;font-weight:700;color:#534AB7;text-align:right">$${fmt2(total)}</td></tr>
+          ${rows}
+          <tr><td style="color:#6b6b6b">Tax (HST 13%)</td><td style="text-align:right">$${fmt2(q.tax)}</td></tr>
+          <tr><td style="color:#6b6b6b">Delivery Fee</td><td style="text-align:right">${q.delivery_fee===0?'FREE':'$'+fmt2(q.delivery_fee)}</td></tr>
+          <tr style="border-top:1px solid rgba(83,74,183,0.2)"><td style="padding-top:8px;font-weight:700;color:#534AB7">Total</td><td style="padding-top:8px;font-weight:700;color:#534AB7;text-align:right">$${fmt2(q.total)}</td></tr>
         </table>
       </div>
+      ${stockNote}
       <div class="section-label">Contact Information</div>
       <div class="field-row"><input id="pd-name" placeholder="Full name"/><input id="pd-phone" placeholder="Phone number"/></div>
       <input class="field-full" id="pd-email" type="email" placeholder="Email address"/>
       ${isPickup?`
         <div class="section-label">Pickup Details</div>
-        <select class="field-full" id="pd-store">
-          <option value="">Select pickup location...</option>
-          <option>Happy Paws Downtown - 123 King Street West, Toronto</option>
-          <option>Happy Paws Midtown - 456 Yonge Street, Toronto</option>
-          <option>Happy Paws East End - 789 Danforth Avenue, Toronto</option>
-        </select>
+        <select class="field-full" id="pd-store">${storeOpts}</select>
         <div class="field-row">
           <input id="pd-date" type="date"/>
           <select id="pd-time">
@@ -1090,22 +1118,25 @@ function showProductCheckout(product,price,method){
       `:`
         <div class="section-label">Delivery Address</div>
         <input class="field-full" id="pd-addr" placeholder="Street address"/>
-        <div class="field-row"><input id="pd-city" placeholder="City"/><input id="pd-zip" placeholder="Postal code"/></div>
-        <div class="info-badge"><i class="ti ti-truck"></i> Estimated delivery: 1-3 business days. Free delivery on orders over $60 within GTA.</div>
+        <div class="field-row"><input id="pd-city" placeholder="City"/><input id="pd-zip" placeholder="Postal code (e.g. M5G 6H5)" maxlength="7" autocapitalize="characters" oninput="fmtPostal(this)"/></div>
       `}
       <div class="section-label">Payment Information</div>
       <div id="square-card-container"><div class="sq-loading">Loading secure payment form...</div></div>
-      <button class="submit-btn" id="pd-pay-btn" onclick="submitProductOrder('${jsq(product)}',${ip},'${jsq(method)}')">
-        <i class="ti ti-lock"></i> Pay $${fmt2(total)} - Confirm Order
+      <button class="submit-btn" id="pd-pay-btn" onclick="submitProductOrder()" ${able.length?'':'disabled'}>
+        <i class="ti ti-lock"></i> Pay $${fmt2(q.total)} - Confirm Order
       </button>
     </div>`;
-  if(isPickup){const d=document.getElementById('pd-date');if(d)d.min=new Date().toISOString().split('T')[0];}
-  prefill({'pd-name':'name','pd-phone':'phone','pd-email':'email','pd-addr':'address','pd-city':'city','pd-zip':'postal_code'});
-  initSquare();
+  if(isPickup){
+    const d=document.getElementById('pd-date');if(d)d.min=new Date().toISOString().split('T')[0];
+    if(able.length===1)document.getElementById('pd-store').value=able[0];
+  }
+  prefill({'pd-name':'name','pd-phone':'phone','pd-email':'email','pd-addr':'address','pd-city':'city','pd-zip':'postal_code','pd-store':'preferred_store'});
+  if(able.length)initSquare();
 }
 
-async function submitProductOrder(product,itemPrice,method){
-  const ip=safeNum(itemPrice);
+async function submitProductOrder(){
+  const q=currentQuote;if(!q)return;
+  const method=q.method;
   const name=document.getElementById('pd-name')?.value.trim()||'';
   const phone=document.getElementById('pd-phone')?.value.trim()||'';
   const email=document.getElementById('pd-email')?.value.trim()||'';
@@ -1121,8 +1152,9 @@ async function submitProductOrder(product,itemPrice,method){
   }else{
     const addr=document.getElementById('pd-addr')?.value.trim()||'';
     const city=document.getElementById('pd-city')?.value.trim()||'';
-    const zip=document.getElementById('pd-zip')?.value.trim()||'';
+    const zip=normalizePostal(document.getElementById('pd-zip')?.value);
     if(!addr||!city||!zip){alert('Please fill in your delivery address.');return;}
+    const zipErr=postalError(zip);if(zipErr){alert(zipErr);return;}
     address=addr+', '+city+' '+zip;
   }
   rememberCustomer({name,phone,email});
@@ -1135,16 +1167,16 @@ async function submitProductOrder(product,itemPrice,method){
   btn.innerHTML='<i class="ti ti-loader"></i> Processing payment...';
   try{
     const res=await fetch('/order',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({name,phone,email,item:product,item_price:ip,addons:[],method,address,pickup_store:pickupStore,pickup_time:pickupTime,delivery_time:'',delivery_from_store:'',source_id:sourceId,is_pet:false,is_gta:true})});
+      body:JSON.stringify({kind:'product',name,phone,email,items:q.items,method,address,pickup_store:pickupStore,pickup_time:pickupTime,source_id:sourceId})});
     const data=await res.json();
     if(!data.success){alert(data.error||'Payment failed. Please try again.');resetBtn();return;}
     document.getElementById('action-area').innerHTML='';
     const sub=isPickup
-      ?'We will email you at '+email+' when your order is ready for pickup at '+pickupStore+'.'
-      :'Estimated delivery: 1-3 business days to '+address+'.';
+      ?'We will email you at '+email+' when your order is ready for pickup at '+data.store+'.'
+      :'Ships from '+data.store.replace('Happy Paws ','')+'. Estimated delivery: 1-3 business days to '+address+'.';
     showSuccess('Order Confirmed!','Your order ID is:',data.order_id,email,sub);
     speak('Order confirmed! Your order ID is '+data.order_id+'. A confirmation email has been sent.');
-    pendingCheckout=null;
+    pendingCheckout=null;currentQuote=null;
     setTimeout(()=>{
       document.getElementById('success-view').style.display='none';
       document.getElementById('agent-view').style.display='block';

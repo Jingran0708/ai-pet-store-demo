@@ -17,11 +17,70 @@ Flow:
 from fastapi import APIRouter, Request, HTTPException
 from agents import get_prompt
 from services.extract_service import extract_facts
-from services.ai_service import chat as ai_chat
+from services.ai_service import chat as ai_chat, chat_with_tools
+from services import agent_tools
 from services import session_service as sess
 from services import safety_service as safety
+from services import inventory_service as inv
+import re
 
 router = APIRouter()
+
+_PRODUCT_TAG = re.compile(r"\[ACTION:PRODUCT_ORDER\|([^|\]]+)(?:\|[^|\]]*)?\|\s*(delivery|pickup)\s*\]", re.I)
+
+
+def _resolve_wanted_sku(state: dict):
+    """The SKU the customer asked for, from extracted product_name (+ products the AI looked up)."""
+    name = state["collected"].get("product_name")
+    if not name or " and " in str(name) or "," in str(name):
+        return None  # multi-product requests: trust the AI's tag
+    sku = inv.resolve_sku(str(name))
+    if sku:
+        return sku
+    # fall back to products the AI looked up this conversation
+    words = set(re.findall(r"[a-z0-9]+", str(name).lower()))
+    hits = [k for k, label in (state.get("seen_products") or {}).items()
+            if words and words <= set(re.findall(r"[a-z0-9]+", label.lower()))]
+    return hits[0] if len(hits) == 1 else None
+
+
+def _guard_product_order(session_id: str, reply: str) -> str:
+    """
+    Make product orders reliable:
+      - fix a wrong SKU in a single-item PRODUCT_ORDER tag
+      - if product, quantity and delivery/pickup are all known but the AI asked
+        another question instead, open the order form anyway
+    """
+    state = sess.get_session(session_id)
+    if not state:
+        return reply
+    c = state["collected"]
+    method = str(c.get("delivery_method") or "").lower()
+    try:
+        qty = int(str(c.get("quantity") or "").strip())
+    except ValueError:
+        qty = None
+    wanted = _resolve_wanted_sku(state)
+
+    m = _PRODUCT_TAG.search(reply)
+    if m:
+        items, _ = inv.parse_items(m.group(1))
+        if wanted and len(items) == 1 and items[0]["sku"] != wanted:
+            fixed = f"[ACTION:PRODUCT_ORDER|{wanted}:{items[0]['qty']}|{m.group(2).lower()}]"
+            print(f"[guard] corrected SKU {items[0]['sku']} -> {wanted}")
+            reply = reply[:m.start()] + fixed + reply[m.end():]
+        sess.update_session(session_id, {"last_order_signature": f"{wanted}|{qty}|{method}"})
+        return reply
+
+    signature = f"{wanted}|{qty}|{method}"
+    if wanted and qty and method in ("delivery", "pickup") and signature != state.get("last_order_signature"):
+        from data.loader import products
+        name = products()[wanted]["name"]
+        print(f"[guard] opening order form: {signature}")
+        sess.update_session(session_id, {"last_order_signature": signature, "stage": "checkout"})
+        return (f"Perfect — {qty} x {name} for {method}. I've opened the order form below; it shows the "
+                f"total and which stores have it in stock. [ACTION:PRODUCT_ORDER|{wanted}:{qty}|{method}]")
+    return reply
 
 
 @router.post("/chat")
@@ -112,7 +171,14 @@ async def chat(request: Request):
     full_prompt   = base_prompt + state_context + safety_injection
 
     try:
-        reply = await ai_chat(full_prompt, messages)
+        if flow == "buy-pet":
+            reply = await ai_chat(full_prompt, messages)
+        else:
+            # general agent can look up live products, prices and per-store stock
+            handlers = agent_tools.make_handlers(
+                lambda sku, label: sess.record_seen_product(session_id, sku, label))
+            reply = await chat_with_tools(full_prompt, messages, agent_tools.TOOLS, handlers)
+            reply = _guard_product_order(session_id, reply)
     except RuntimeError as exc:
         raise HTTPException(status_code=502, detail=str(exc))
 

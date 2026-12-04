@@ -17,3 +17,6 @@ node_modules/
 # Local tooling
 .claude/
 *.log
+
+# Runtime inventory state (seeded from data/inventory/)
+data/inventory_runtime/

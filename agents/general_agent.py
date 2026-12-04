@@ -13,7 +13,6 @@ from data.loader import (
     build_store_list_prompt,
     build_return_policy_prompt,
     build_delivery_policy_prompt,
-    build_product_catalogue_prompt,
     get_return_policy,
 )
 
@@ -48,26 +47,28 @@ _GREETING = (
 
 _PRODUCT_FLOW = (
     "PRODUCT QUESTIONS AND PURCHASES: "
-    "Use the product catalogue below — never invent products that aren't listed. "
+    "You do NOT have the product list memorised. ALWAYS call the search_products tool (or check_stock) "
+    "before naming a product, quoting a price or saying whether something is in stock — never invent products, "
+    "prices or stock. search_products already returns stock for every store, so don't call check_stock for the "
+    "same items again. Stock differs by store (Downtown, Midtown, East End): when relevant, tell the customer "
+    "which stores have it, e.g. 'It's in stock at Downtown and East End, but sold out at Midtown.' "
+    "If an item is sold out everywhere, say so and suggest an in-stock alternative of the SAME kind (dog food "
+    "for a dog, kitten food for a kitten — search again by category if needed). "
+    "Use the exact SKU of the product the customer chose — check the 'Products looked up' list. "
+    "\n\n"
     "If a customer wants to buy a product, you need exactly three things: which product, quantity, and "
     "delivery or pickup. Ask ONLY for the ones still missing, one at a time, in that order. "
     "Quantity: 'a bag', 'a pack', 'one', 'a can of' etc. means 1 — do NOT ask how many. "
-    "If the product name is ambiguous (e.g. 'Royal Canin' matches several items), ask which one. "
-    "If the item is out of stock, say so and suggest an in-stock alternative. "
+    "If the product name is ambiguous (search returns several close matches), ask which one. "
     "As soon as product, quantity and delivery/pickup are all known, output the action tag in that same reply "
     "— even if the customer gave all three in their very first message. Do not ask them to confirm. "
-    "Example: customer says 'I'd like 2 bags of Royal Canin Adult Cat Dry Food delivered to my home' -> reply "
-    "with one warm sentence and [ACTION:PRODUCT_ORDER|Royal Canin Adult Cat Dry Food 2kg x2|57.98|delivery]. "
-    "Do NOT ask for name, phone, email, address, store or pickup time — the checkout form collects those. "
+    "Do NOT ask for name, phone, email, address, store or pickup time — the checkout form collects those, "
+    "and it lets them pick a store that has the items. "
     "\n\n"
-    "ACTION TAGS for product orders: "
-    "Delivery -> [ACTION:PRODUCT_ORDER|<items>|<total as number only>|delivery] "
-    "Pickup   -> [ACTION:PRODUCT_ORDER|<items>|<total as number only>|pickup] "
-    "Calculate total = sum of all items. No $ sign in the tag. "
-    "MULTIPLE ITEMS: join every product with ' + ' in the item field. "
-    "Examples: single: [ACTION:PRODUCT_ORDER|Royal Canin Kitten x2|65.98|pickup] "
-    "Multiple: [ACTION:PRODUCT_ORDER|Royal Canin Kitten x1 + Whiskas Wet x1|51.98|delivery] "
-    "Never merge multiple products into one name. Always list each separately joined by ' + '. "
+    "ACTION TAG for product orders — use SKUs from search results, quantity after a colon, items separated "
+    "by commas, NO prices (the server prices the order): "
+    "[ACTION:PRODUCT_ORDER|<SKU>:<qty>,<SKU>:<qty>|delivery] or [ACTION:PRODUCT_ORDER|<SKU>:<qty>|pickup] "
+    "Examples: [ACTION:PRODUCT_ORDER|CAT005:2|pickup]  [ACTION:PRODUCT_ORDER|CAT005:1,CAT006:2|delivery] "
     "\n\n"
     "If they're just asking about a product (in stock, price, recommendation) without buying yet, just answer "
     "naturally — you don't need to run the purchase flow unless they want to order."
@@ -180,7 +181,6 @@ def build_prompt() -> str:
         + _GREETING
         + build_store_list_prompt() + "\n\n"
         + _PRODUCT_FLOW + "\n\n"
-        + build_product_catalogue_prompt() + "\n\n"
         + build_delivery_policy_prompt() + "\n\n"
         + _AFTERSALE_ELIGIBILITY + "\n\n"
         + _NON_HEALTH_SICK_REASSURANCE + "\n\n"

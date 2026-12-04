@@ -117,6 +117,10 @@ def _empty_state(flow: str) -> dict:
             "city":            None,
             "postal_code":     None,
         },
+        # products the AI looked up via tools: {sku: "name $price"} (most recent last)
+        "seen_products": {},
+        # last product order the AI opened a form for (avoid re-opening the same one)
+        "last_order_signature": None,
         # safety tracking (diagnose flow)
         "safety": {
             "highest_severity":  "routine",   # "emergency"|"urgent"|"monitor"|"routine"
@@ -248,6 +252,12 @@ def build_state_context(session_id: str) -> str:
         if value not in (None, ""):
             lines.append(f"{label}: {value}")
 
+    seen = state.get("seen_products") or {}
+    if seen:
+        recent = list(seen.items())[-10:]
+        lines.append("Products looked up (use these exact SKUs in PRODUCT_ORDER tags): "
+                     + "; ".join(f"{sku} = {label}" for sku, label in recent))
+
     if state["flow"] == "buy-pet":
         missing = [k.replace("_", " ") for k in _BUY_PET_INTAKE if not c.get(k)]
         if missing:
@@ -260,6 +270,17 @@ def build_state_context(session_id: str) -> str:
 
     lines.append("--- END ---")
     return "\n".join(lines)
+
+
+def record_seen_product(session_id: str, sku: str, label: str) -> None:
+    state = get_session(session_id)
+    if not state:
+        return
+    seen = state.setdefault("seen_products", {})
+    seen.pop(sku, None)          # re-insert so the most recent stays last
+    seen[sku] = label
+    while len(seen) > 20:
+        seen.pop(next(iter(seen)))
 
 
 def get_customer_info(session_id: str) -> dict:

@@ -21,7 +21,7 @@ FIELDS = {
     "customer_email":  "customer's email address",
     "address":         "street address for delivery",
     "city":            "city",
-    "postal_code":     "postal code",
+    "postal_code":     "Canadian postal code, formatted 'A1A 1A1' (e.g. 'M5G 6H5')",
     # pet the customer already owns (after-sales)
     "pet_name":        "name of the customer's existing pet",
     "pet_breed":       "breed of the customer's existing pet",
@@ -43,7 +43,8 @@ FIELDS = {
     "selected_kitten": "the specific kitten/puppy chosen (description and price)",
     "purchase_method": "'delivery', 'pickup' or 'visit'",
     # products
-    "product_name":    "product(s) the customer wants to buy",
+    "product_name":    "product(s) the customer wants to buy — the exact product name the assistant offered if the "
+                       "customer accepted it, otherwise only the words the customer used (don't add descriptors)",
     "quantity":        "quantity of the product (number). 'a bag'/'one' = 1",
     "delivery_method": "'delivery' or 'pickup' for a product order",
     # appointments
@@ -73,7 +74,7 @@ def _regex_facts(messages: list) -> dict:
             continue
         text = m.get("content", "")
         if e := _EMAIL_RE.search(text):
-            facts["customer_email"] = e.group(0)
+            facts["customer_email"] = e.group(0).rstrip(".-")  # drop sentence-ending dot
         if p := _PHONE_RE.search(text):
             facts["customer_phone"] = p.group(0)
     return facts
