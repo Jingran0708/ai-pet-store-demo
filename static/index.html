@@ -313,24 +313,47 @@ const FLOW_QUICK={
 
 // ── Voice ──────────────────────────────────────────────────────────────────────
 const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
-if(SpeechRecognition){
-  recognition=new SpeechRecognition();
-  recognition.continuous=false;recognition.interimResults=true;recognition.lang='en-US';
-  recognition.onstart=()=>{document.getElementById('user-input').classList.add('listening');document.getElementById('voice-status').textContent='Listening...';};
-  recognition.onresult=(e)=>{const t=Array.from(e.results).map(r=>r[0].transcript).join('');document.getElementById('user-input').value=t;if(e.results[e.results.length-1].isFinal)recognition.stop();};
-  recognition.onend=()=>{
+// Some browsers (Safari, Android Chrome) keep earlier results when a recognizer is
+// restarted, so each answer would repeat everything said before. We create a fresh
+// recognizer for every turn and also strip any text that was already sent.
+let lastVoiceSent='';
+function createRecognition(){
+  const r=new SpeechRecognition();
+  r.continuous=false;r.interimResults=true;r.lang='en-US';
+  r.onstart=()=>{document.getElementById('user-input').classList.add('listening');document.getElementById('voice-status').textContent='Listening...';};
+  r.onresult=(e)=>{
+    r._lastResults=Array.from(e.results).map(x=>x[0].transcript);
+    let t=r._lastResults.join('').trim();
+    if(lastVoiceSent&&t.toLowerCase().startsWith(lastVoiceSent.toLowerCase()))t=t.slice(lastVoiceSent.length).trim();
+    document.getElementById('user-input').value=t;
+    if(e.results[e.results.length-1].isFinal)r.stop();
+  };
+  r.onend=()=>{
+    if(r!==recognition)return;   // an old recognizer finishing late
     document.getElementById('user-input').classList.remove('listening');
     const text=document.getElementById('user-input').value.trim();
-    if(voiceModeActive&&text){document.getElementById('voice-status').textContent='Processing...';sendMsg();}
+    if(voiceModeActive&&text){
+      const all=Array.from(r._lastResults||[]).join('');
+      lastVoiceSent=(lastVoiceSent&&all.toLowerCase().startsWith(lastVoiceSent.toLowerCase()))?all.trim():text;
+      document.getElementById('voice-status').textContent='Processing...';sendMsg();
+    }
     else if(voiceModeActive)setTimeout(()=>{if(voiceModeActive&&!isSpeaking)startListening();},500);
     else document.getElementById('voice-status').textContent='';
   };
-  recognition.onerror=(e)=>{
+  r.onerror=(e)=>{
     if(e.error==='no-speech'&&voiceModeActive)setTimeout(()=>{if(voiceModeActive&&!isSpeaking)startListening();},500);
-    else document.getElementById('voice-status').textContent='Mic error: '+e.error;
+    else if(e.error!=='aborted')document.getElementById('voice-status').textContent='Mic error: '+e.error;
   };
+  return r;
 }
-function startListening(){if(!recognition||isSpeaking)return;try{document.getElementById('user-input').value='';recognition.start();}catch(e){}}
+if(SpeechRecognition)recognition=createRecognition();
+function startListening(){
+  if(!SpeechRecognition||isSpeaking)return;
+  try{recognition&&recognition.abort();}catch(e){}
+  recognition=createRecognition();
+  document.getElementById('user-input').value='';
+  try{recognition.start();}catch(e){}
+}
 function runVoiceDiag(){
   const panel=document.getElementById('voice-diag');
   panel.style.display='block';
@@ -381,6 +404,7 @@ function runVoiceDiag(){
 function toggleVoice(){
   if(!recognition){alert('Voice input is not supported. Please use Chrome.');return;}
   voiceModeActive=!voiceModeActive;
+  lastVoiceSent='';
   const btn=document.getElementById('mic-btn'),lbl=document.getElementById('mic-label');
   if(voiceModeActive){btn.classList.add('active');lbl.textContent='Stop';document.getElementById('voice-status').textContent='Voice mode ON';startListening();}
   else{btn.classList.remove('active');lbl.textContent='Voice';document.getElementById('voice-status').textContent='';window.speechSynthesis&&window.speechSynthesis.cancel();try{recognition.stop();}catch(e){}isSpeaking=false;}
@@ -423,8 +447,9 @@ function speak(text){
 // ── Pet images ─────────────────────────────────────────────────────────────────
 const CAT_BREEDS=['british shorthair','ragdoll','persian','scottish fold','bengal','russian blue','maine coon','siamese'];
 const DOG_BREEDS=['golden retriever','labrador','cavalier king charles','beagle','border collie','husky','shih tzu','poodle','corgi'];
+const CAT_WIKI={'british shorthair':'British_Shorthair','ragdoll':'Ragdoll','persian':'Persian_cat','scottish fold':'Scottish_Fold','bengal':'Bengal_cat','russian blue':'Russian_Blue','maine coon':'Maine_Coon','siamese':'Siamese_cat'};
 const CAT_MAP={'british shorthair':'bsho','ragdoll':'ragd','persian':'pers','scottish fold':'sfol','bengal':'beng','russian blue':'rblu','maine coon':'mcoo','siamese':'siam'};
-const DOG_MAP={'golden retriever':'retriever/golden','labrador':'labrador','cavalier king charles':'spaniel/cocker','beagle':'beagle','border collie':'collie/border','husky':'husky','shih tzu':'shihtzu','poodle':'poodle/standard','corgi':'corgi/cardigan'};
+const DOG_MAP={'golden retriever':'retriever/golden','labrador':'labrador','cavalier king charles':'spaniel/blenheim','beagle':'beagle','border collie':'collie/border','husky':'husky','shih tzu':'shihtzu','poodle':'poodle/standard','corgi':'corgi/cardigan'};
 
 async function fetchPetImage(breed,type){
   const l=breed.toLowerCase();
@@ -434,14 +459,23 @@ async function fetchPetImage(breed,type){
       if(k){const r=await fetch('https://dog.ceo/api/breed/'+DOG_MAP[k]+'/images/random');const d=await r.json();return d.status==='success'?d.message:null;}
       const r=await fetch('https://dog.ceo/api/breeds/image/random');const d=await r.json();return d.message||null;
     }
-    const k=Object.keys(CAT_MAP).find(k=>l.includes(k));
-    const id=k?CAT_MAP[k]:null;
-    const url=id?'https://api.thecatapi.com/v1/images/search?breed_ids='+id+'&limit=1':'https://api.thecatapi.com/v1/images/search?limit=1';
-    const r=await fetch(url);const d=await r.json();return d[0]?.url||null;
+    // TheCatAPI ignores breed filters without an API key (it returned random cats),
+    // so use each breed's lead photo from its Wikipedia article instead.
+    const k=Object.keys(CAT_WIKI).find(k=>l.includes(k));
+    if(!k)return null;   // never show a random cat for an unknown breed
+    const r=await fetch('https://en.wikipedia.org/api/rest_v1/page/summary/'+CAT_WIKI[k]);
+    const d=await r.json();
+    // Wikimedia only serves standard thumbnail widths (330, 500, 960...); the original can be several MB
+    const thumb=d.thumbnail?.source;
+    return thumb?thumb.replace(/\/\d+px-/,'/500px-'):null;
   }catch{return null;}
 }
+// Each breed's photo is shown once per conversation, however many times the AI mentions it.
+let shownBreeds=new Set();
 async function addPetImage(breed,type){
   if(currentFlow!=='buy-pet')return;
+  if(shownBreeds.has(breed))return;
+  shownBreeds.add(breed);   // mark before the fetch so two quick replies can't both add it
   const url=await fetchPetImage(breed,type);if(!url)return;
   const area=document.getElementById('chat-area');
   const d=document.createElement('div');d.className='msg ai';
@@ -460,7 +494,7 @@ function detectBreedImages(text){
 
 // ── Core flow ──────────────────────────────────────────────────────────────────
 async function startAgent(flow){
-  currentFlow=flow;history=[];currentPetType='';pendingAddons=[];
+  currentFlow=flow;history=[];currentPetType='';pendingAddons=[];shownBreeds=new Set();
   currentStage='greeting';
   document.getElementById('landing').style.display='none';
   document.getElementById('agent-view').style.display='block';
@@ -525,10 +559,13 @@ function resetAll(){
   document.getElementById('success-view').style.display='none';
   document.getElementById('landing').style.display='block';
 }
+// Follow-up shown when the customer clicks "Continue chatting" on the confirmation screen.
+let successFollowup='';
 function continueConversation(){
   document.getElementById('success-view').style.display='none';
   document.getElementById('agent-view').style.display='block';
-  const msg='Is there anything else I can help you with today?';
+  const msg=successFollowup||'Is there anything else I can help you with today?';
+  successFollowup='';
   addAI(msg);speak(msg);
   showQuick(['Yes, I have a question',"No, I'm all set - thank you!"]);
 }
@@ -806,7 +843,7 @@ async function initSquare(){
     const badge=document.querySelector('.action-card .mock-badge');
     if(badge)badge.innerHTML=squareCfg.environment==='production'
       ?'<i class="ti ti-lock"></i> Secure payment by Square'
-      :'<i class="ti ti-info-circle"></i> Square sandbox - use test card 4111 1111 1111 1111';
+      :'<i class="ti ti-info-circle"></i> Test mode - real cards are not accepted. Use test card 4111 1111 1111 1111, any future expiry, CVV 111.';
     await loadSquareSdk(squareCfg.environment);
     if(!squarePayments)squarePayments=window.Square.payments(squareCfg.application_id,squareCfg.location_id);
     if(squareCard){try{await squareCard.destroy();}catch(e){}squareCard=null;}
@@ -833,7 +870,7 @@ function fmtExp(el){let v=el.value.replace(/\D/g,'');if(v.length>=2)v=v.substrin
 // ── Appointment form ───────────────────────────────────────────────────────────
 function showAppointmentForm(){
   const now=new Date();
-  const minDate=new Date(now.getTime()+2*3600000).toISOString().split('T')[0];
+  const minDate=localISO(new Date(now.getTime()+2*3600000));   // local date, not UTC
   document.getElementById('action-area').innerHTML=`
     <div class="action-card">
       <h3><i class="ti ti-calendar"></i> Book an Appointment</h3>
@@ -859,6 +896,40 @@ function showAppointmentForm(){
       <button class="submit-btn" onclick="submitAppointment()"><i class="ti ti-check"></i> Confirm Appointment</button>
     </div>`;
   prefill({'ap-name':'name','ap-phone':'phone','ap-email':'email','ap-reason':'reason','ap-store':'preferred_store'});
+}
+
+// Date/time pickers for delivery and pickup: today up to 14 days ahead, 30-minute slots,
+// past times disabled. Delivery 10:00 AM - 8:00 PM, pickup = store hours.
+const MAX_SCHEDULE_DAYS=14;
+function localISO(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function slotLabel(min){const h=Math.floor(min/60),m=min%60;return (h%12||12)+':'+String(m).padStart(2,'0')+' '+(h<12?'AM':'PM');}
+const SLOT_HOURS={delivery:[10*60,20*60],pickup:[11*60,19*60+30]};
+function dtPickerHtml(id,kind){
+  const today=new Date(),max=new Date(Date.now()+MAX_SCHEDULE_DAYS*86400000);
+  return '<div class="field-row"><input id="'+id+'-date" type="date" min="'+localISO(today)+'" max="'+localISO(max)+'" onchange="fillTimeSlots(\''+id+'\',\''+kind+'\')"/>'
+    +'<select id="'+id+'-time"><option value="">'+(kind==='delivery'?'Delivery time...':'Pickup time...')+'</option></select></div>'
+    +'<div style="font-size:11px;color:var(--muted);margin:-4px 0 10px">'+(kind==='delivery'?'Delivery 10:00 AM - 8:00 PM':'Pickup during store hours')+', up to '+MAX_SCHEDULE_DAYS+' days ahead.</div>';
+}
+function fillTimeSlots(id,kind){
+  const sel=document.getElementById(id+'-time'),date=document.getElementById(id+'-date').value;
+  if(!sel)return;
+  if(!date){sel.innerHTML='<option value="">Select a date first...</option>';return;}
+  const [start,end]=SLOT_HOURS[kind];
+  const now=new Date(),isToday=date===localISO(now);
+  const earliest=isToday?now.getHours()*60+now.getMinutes()+60:0;   // at least 1 hour from now
+  const opts=[];
+  for(let m=start;m<=end;m+=30)if(m>=earliest)opts.push(slotLabel(m));
+  sel.innerHTML=opts.length
+    ?'<option value="">Select a time...</option>'+opts.map(o=>'<option>'+o+'</option>').join('')
+    :'<option value="">No times left today - please pick another date</option>';
+}
+// Returns 'YYYY-MM-DD at h:mm AM' or '' (and alerts) if invalid
+function readDateTime(id,what){
+  const date=document.getElementById(id+'-date')?.value||'',time=document.getElementById(id+'-time')?.value||'';
+  const today=localISO(new Date()),max=localISO(new Date(Date.now()+MAX_SCHEDULE_DAYS*86400000));
+  if(!date||!time){alert('Please choose a '+what+' date and time.');return '';}
+  if(date<today||date>max){alert('Please choose a '+what+' date within the next '+MAX_SCHEDULE_DAYS+' days.');return '';}
+  return date+' at '+time;
 }
 
 const ALL_SLOTS=['11:00 AM','11:30 AM','12:00 PM','12:30 PM','1:00 PM','1:30 PM','2:00 PM','2:30 PM','3:00 PM','3:30 PM','4:00 PM','4:30 PM','5:00 PM','5:30 PM','6:00 PM','6:30 PM','7:00 PM','7:30 PM'];
@@ -917,14 +988,7 @@ async function submitAppointment(){
     const storeShort=store.split(' - ')[0];
     showSuccess('Appointment Confirmed!','Your appointment ID is:',data.appt_id,email,storeShort+' on '+date+' at '+time+'. Please arrive 5 minutes early!');
     speak('Your appointment is confirmed! We look forward to seeing you at Happy Paws!');
-    // After showing success, come back to chat and ask if they have more questions
-    setTimeout(()=>{
-      document.getElementById('success-view').style.display='none';
-      document.getElementById('agent-view').style.display='block';
-      const msg='Your appointment is all set! Do you have any other questions, or is there anything else I can help you with?';
-      addAI(msg);speak(msg);
-      showQuick(['Yes, I have a question',"No thanks, I'm done"]);
-    },3000);
+    successFollowup='Your appointment is all set! Do you have any other questions, or is there anything else I can help you with?';
   }catch(err){
     errEl.style.display='flex';errMsg.textContent='Something went wrong. Please try again.';
     btn.disabled=false;btn.innerHTML='<i class="ti ti-check"></i> Confirm Appointment';
@@ -952,8 +1016,8 @@ function showCheckout(item,itemPrice,method){
       <input class="field-full" id="co-email" type="email" placeholder="Email address"/>
       ${isPickup?`
         <div class="section-label">Pickup Details</div>
-        <select class="field-full" id="co-store"><${storeOpts}</select>
-        <input class="field-full" id="co-pickup-time" placeholder="Preferred pickup date & time (e.g. Sat June 7, 2:00 PM)"/>
+        <select class="field-full" id="co-store">${storeOpts}</select>
+        ${dtPickerHtml('co-pickup','pickup')}
       `:`
         <div class="section-label">Delivery Address</div>
         <input class="field-full" id="co-addr" placeholder="Street address"/>
@@ -962,7 +1026,8 @@ function showCheckout(item,itemPrice,method){
           <option value="gta">Within GTA ($50 delivery fee)</option>
           <option value="ontario">Outside GTA, Ontario (calculated)</option>
         </select>
-        <input class="field-full" id="co-delivery-time" placeholder="Preferred delivery date & time (e.g. Sat June 7, 2:00-4:00 PM)"/>
+        <div class="section-label">Preferred Delivery Time</div>
+        ${dtPickerHtml('co-delivery','delivery')}
       `}
       <div class="section-label">Payment Information</div>
       <div id="square-card-container"><div class="sq-loading">Loading secure payment form...</div></div>
@@ -1019,8 +1084,8 @@ async function submitOrder(item,itemPrice,method,isPet){
   let address='',pickupStore='',pickupTime='',deliveryTime='';
   if(method==='pickup'){
     pickupStore=document.getElementById('co-store')?.value||'';
-    pickupTime=document.getElementById('co-pickup-time')?.value||'';
-    if(!pickupStore||!pickupTime){alert('Please select a pickup store and preferred pickup time.');return;}
+    if(!pickupStore){alert('Please select a pickup store.');return;}
+    pickupTime=readDateTime('co-pickup','pickup');if(!pickupTime)return;
   }else{
     const addr=document.getElementById('co-addr')?.value.trim()||'';
     const city=document.getElementById('co-city')?.value.trim()||'';
@@ -1028,8 +1093,7 @@ async function submitOrder(item,itemPrice,method,isPet){
     if(!addr||!city||!zip){alert('Please fill in your delivery address.');return;}
     const zipErr=postalError(zip);if(zipErr){alert(zipErr);return;}
     address=addr+', '+city+' '+zip;
-    deliveryTime=document.getElementById('co-delivery-time')?.value||'';
-    if(isPet&&!deliveryTime){alert('Please enter your preferred delivery date and time.');return;}
+    deliveryTime=readDateTime('co-delivery','delivery');if(!deliveryTime)return;
   }
   rememberCustomer({name,phone,email});
   const btn=document.getElementById('pay-btn');
@@ -1050,13 +1114,7 @@ async function submitOrder(item,itemPrice,method,isPet){
     showSuccess('Order Confirmed!','Your order ID is:',data.order_id,email,sub);
     speak('Order confirmed! Your order ID is '+data.order_id+'. A confirmation email has been sent to you.');
     pendingCheckout=null;
-    setTimeout(()=>{
-      document.getElementById('success-view').style.display='none';
-      document.getElementById('agent-view').style.display='block';
-      const msg='Your order is confirmed! Is there anything else I can help you with today?';
-      addAI(msg);speak(msg);
-      showQuick(['Yes, I have a question',"No thanks, I'm done"]);
-    },3000);
+    successFollowup='Your order is confirmed! Is there anything else I can help you with today?';
   }catch(err){alert('Something went wrong. Please try again.');resetBtn();}
 }
 
@@ -1108,13 +1166,7 @@ async function showProductCheckout(itemsSpec,method){
       ${isPickup?`
         <div class="section-label">Pickup Details</div>
         <select class="field-full" id="pd-store">${storeOpts}</select>
-        <div class="field-row">
-          <input id="pd-date" type="date"/>
-          <select id="pd-time">
-            <option value="">Pickup time...</option>
-            ${ALL_SLOTS.map(s=>`<option>${s}</option>`).join('')}
-          </select>
-        </div>
+        ${dtPickerHtml('pd','pickup')}
       `:`
         <div class="section-label">Delivery Address</div>
         <input class="field-full" id="pd-addr" placeholder="Street address"/>
@@ -1127,7 +1179,6 @@ async function showProductCheckout(itemsSpec,method){
       </button>
     </div>`;
   if(isPickup){
-    const d=document.getElementById('pd-date');if(d)d.min=new Date().toISOString().split('T')[0];
     if(able.length===1)document.getElementById('pd-store').value=able[0];
   }
   prefill({'pd-name':'name','pd-phone':'phone','pd-email':'email','pd-addr':'address','pd-city':'city','pd-zip':'postal_code','pd-store':'preferred_store'});
@@ -1145,10 +1196,8 @@ async function submitProductOrder(){
   let address='',pickupStore='',pickupTime='';
   if(isPickup){
     pickupStore=document.getElementById('pd-store')?.value||'';
-    const date=document.getElementById('pd-date')?.value||'';
-    const time=document.getElementById('pd-time')?.value||'';
-    pickupTime=date+(time?' at '+time:'');
-    if(!pickupStore||!date||!time){alert('Please select a pickup store, date, and time.');return;}
+    if(!pickupStore){alert('Please select a pickup store.');return;}
+    pickupTime=readDateTime('pd','pickup');if(!pickupTime)return;
   }else{
     const addr=document.getElementById('pd-addr')?.value.trim()||'';
     const city=document.getElementById('pd-city')?.value.trim()||'';
@@ -1177,13 +1226,7 @@ async function submitProductOrder(){
     showSuccess('Order Confirmed!','Your order ID is:',data.order_id,email,sub);
     speak('Order confirmed! Your order ID is '+data.order_id+'. A confirmation email has been sent.');
     pendingCheckout=null;currentQuote=null;
-    setTimeout(()=>{
-      document.getElementById('success-view').style.display='none';
-      document.getElementById('agent-view').style.display='block';
-      const msg='Your order is confirmed! Is there anything else I can help you with?';
-      addAI(msg);speak(msg);
-      showQuick(['Yes, I have a question',"No thanks, I'm done"]);
-    },3000);
+    successFollowup='Your order is confirmed! Is there anything else I can help you with?';
   }catch(err){alert('Something went wrong. Please try again.');resetBtn();}
 }
 

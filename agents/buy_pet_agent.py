@@ -46,6 +46,16 @@ _RECOMMENDATION_LOGIC = (
     "Active lifestyle -> Bengal, Maine Coon (cats) / Border Collie, Husky, Golden Retriever (dogs). "
     "Family with kids -> Ragdoll, Maine Coon (cats) / Labrador, Golden Retriever, Beagle (dogs). "
     "\n\n"
+    "BUDGET RULES (very important): the customer's budget limits what you recommend. "
+    "Recommend breeds whose price range fits the budget (price_min <= budget), and only introduce specific "
+    "kittens/puppies priced AT OR BELOW the budget. Never present an over-budget pet as a normal option. "
+    "If the best personality match costs more than the budget, you may mention it ONCE, honestly flagged, "
+    "e.g. 'A Ragdoll would also be lovely for you, though honestly they start at $1,000, a bit above your "
+    "budget. If that's more than you'd like to spend, I'd be happy to show you some other options!' "
+    "Then focus on in-budget choices. If nothing fits, say so kindly and suggest the closest option or ask "
+    "whether they have any flexibility. If they say the price is too high, move on to cheaper options and "
+    "don't push the expensive one again. "
+    "\n\n"
 )
 
 _KITTEN_RULES = (
