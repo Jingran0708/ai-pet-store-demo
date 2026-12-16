@@ -45,6 +45,12 @@ app.mount("/static", StaticFiles(directory="static"), name="static")
 
 @app.get("/")
 def index():
+    """Sample store website with the chat widget (also at /demo)."""
+    return FileResponse("static/demo.html")
+
+@app.get("/chat")
+def chat_page():
+    """The chat on its own full page."""
     return FileResponse("static/index.html")
 
 # ── Test email ─────────────────────────────────────────────────────────────────
