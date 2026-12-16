@@ -90,6 +90,7 @@ body{font-family:'Segoe UI',system-ui,sans-serif;background:var(--bg);color:var(
 #square-card-container{min-height:56px;margin-bottom:10px;}
 .sq-loading{font-size:13px;color:var(--muted);padding:12px 0;}
 .sq-error{font-size:13px;color:#c0392b;padding:8px 0;}
+.voice-note{text-align:center;font-size:11px;color:var(--muted);margin-top:8px;}
 /* Modal */
 .modal-overlay{display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.5);z-index:1000;align-items:center;justify-content:center;}
 .modal-overlay.open{display:flex;}
@@ -189,6 +190,7 @@ body{font-family:'Segoe UI',system-ui,sans-serif;background:var(--bg);color:var(
     <button class="mic-btn" id="mic-btn" onclick="toggleVoice()"><i class="ti ti-microphone"></i> <span id="mic-label">Voice</span></button>
     <button class="send-btn" id="send-btn" onclick="sendMsg()"><i class="ti ti-send"></i></button>
   </div>
+  <div class="voice-note">In voice mode, replies are read aloud by an AI-generated voice.</div>
 </div>
 
 <!-- Success View -->
@@ -406,8 +408,8 @@ function toggleVoice(){
   voiceModeActive=!voiceModeActive;
   lastVoiceSent='';
   const btn=document.getElementById('mic-btn'),lbl=document.getElementById('mic-label');
-  if(voiceModeActive){btn.classList.add('active');lbl.textContent='Stop';document.getElementById('voice-status').textContent='Voice mode ON';startListening();}
-  else{btn.classList.remove('active');lbl.textContent='Voice';document.getElementById('voice-status').textContent='';window.speechSynthesis&&window.speechSynthesis.cancel();try{recognition.stop();}catch(e){}isSpeaking=false;}
+  if(voiceModeActive){unlockAudio();btn.classList.add('active');lbl.textContent='Stop';document.getElementById('voice-status').textContent='Voice mode ON';startListening();}
+  else{btn.classList.remove('active');lbl.textContent='Voice';document.getElementById('voice-status').textContent='';stopSpeaking();try{recognition.stop();}catch(e){}}
 }
 function getBestVoice(){
   const voices=window.speechSynthesis.getVoices();
@@ -428,20 +430,54 @@ function cleanForSpeech(text){
     .trim()
     .substring(0,500);
 }
-function speak(text){
-  if(!window.speechSynthesis)return;
-  window.speechSynthesis.cancel();
+// Replies are read aloud only in voice mode, using the server's OpenAI voice (/tts).
+// If that fails for any reason, the browser's built-in voice takes over.
+const SILENT_WAV='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
+const ttsAudio=new Audio();
+let speakId=0; // goes up on every speak/stop, so late audio from an older reply is ignored
+function stopSpeaking(){
+  speakId++;isSpeaking=false;
+  ttsAudio.pause();
+  window.speechSynthesis&&window.speechSynthesis.cancel();
+}
+// Phones only allow audio that starts from a tap, so unlock the player when Voice is tapped.
+function unlockAudio(){ttsAudio.src=SILENT_WAV;ttsAudio.play().catch(()=>{});}
+async function speak(text){
+  stopSpeaking();
+  if(!voiceModeActive)return;
   const clean=cleanForSpeech(text);if(!clean)return;
+  const id=speakId;
+  const done=()=>{
+    if(id!==speakId)return;
+    isSpeaking=false;
+    if(voiceModeActive){document.getElementById('voice-status').textContent='Listening...';setTimeout(()=>{if(voiceModeActive&&!isSpeaking)startListening();},400);}
+  };
+  isSpeaking=true; // keeps the mic off while the audio loads and plays
+  try{recognition&&recognition.abort();}catch(e){}
+  let url='';
+  try{
+    const res=await fetch('/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:clean,session_id:sessionId}),signal:AbortSignal.timeout(15000)});
+    if(!res.ok)throw new Error('tts '+res.status);
+    url=URL.createObjectURL(await res.blob());
+    if(id!==speakId){URL.revokeObjectURL(url);return;}
+    document.getElementById('voice-status').textContent='Speaking...';
+    ttsAudio.src=url;
+    ttsAudio.onended=()=>{URL.revokeObjectURL(url);done();};
+    await ttsAudio.play();
+  }catch(e){
+    if(url)URL.revokeObjectURL(url);
+    if(id!==speakId)return;
+    console.warn('OpenAI voice unavailable, using browser voice:',e.message);
+    speakWithBrowser(clean,done);
+  }
+}
+function speakWithBrowser(clean,done){
+  if(!window.speechSynthesis){done();return;}
   const utt=new SpeechSynthesisUtterance(clean);
   utt.lang='en-US';utt.rate=1.08;utt.pitch=1.15;utt.volume=1.0;
-  const go=()=>{
-    const v=getBestVoice();if(v)utt.voice=v;
-    utt.onstart=()=>{isSpeaking=true;};
-    utt.onend=()=>{isSpeaking=false;if(voiceModeActive){document.getElementById('voice-status').textContent='Listening...';setTimeout(()=>{if(voiceModeActive&&!isSpeaking)startListening();},400);}};
-    utt.onerror=()=>{isSpeaking=false;if(voiceModeActive)startListening();};
-    window.speechSynthesis.speak(utt);
-  };
-  if(window.speechSynthesis.getVoices().length===0){window.speechSynthesis.onvoiceschanged=go;}else{go();}
+  const v=getBestVoice();if(v)utt.voice=v;
+  utt.onend=done;utt.onerror=done;
+  window.speechSynthesis.speak(utt);
 }
 
 // ── Pet images ─────────────────────────────────────────────────────────────────
@@ -545,8 +581,7 @@ async function startAgent(flow){
 function goBack(){
   deleteCookie('hp_session_'+currentFlow);
   clearHistory(currentFlow);
-  voiceModeActive=false;isSpeaking=false;
-  window.speechSynthesis&&window.speechSynthesis.cancel();
+  voiceModeActive=false;stopSpeaking();
   try{recognition&&recognition.stop();}catch(e){}
   document.getElementById('mic-btn').classList.remove('active');
   document.getElementById('mic-label').textContent='Voice';
