@@ -19,7 +19,7 @@ TOOLS = [
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "query": {"type": "string", "description": "Words from the product name, e.g. 'royal canin kitten'"},
+                    "query": {"type": "string", "description": "English words from the product name, e.g. 'royal canin kitten' (translate Chinese requests first)"},
                     "category": {"type": "string", "enum": ["", "cat_food", "dog_food", "accessory"]},
                 },
                 "required": ["query"],
@@ -48,7 +48,7 @@ def _short(store: str) -> str:
 def search_products(query: str = "", category: str = "") -> dict:
     found = inv.search_products(query, category or "")
     return {"results": [
-        {"sku": p["sku"], "name": p["name"], "price": p["price"],
+        {"sku": p["sku"], "name": p["name"], "name_zh": p["name_zh"], "price": p["price"],
          "stock": {_short(s): q for s, q in p["stock_by_store"].items()}}
         for p in found
     ]} if found else {"results": [], "note": "No matching products in our catalogue."}

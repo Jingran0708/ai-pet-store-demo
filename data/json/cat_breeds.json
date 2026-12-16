@@ -1,5 +1,8 @@
 {
   "British Shorthair": {
+    "name_zh": "英国短毛猫",
+    "aliases_zh": ["英短"],
+    "description_zh": "性格沉稳，圆脸，非常黏人，很适合公寓生活。",
     "price_min": 800,
     "price_max": 1200,
     "beginner_friendly": true,
@@ -10,6 +13,9 @@
     "good_for": ["first-time owners", "apartments", "families with kids"]
   },
   "Ragdoll": {
+    "name_zh": "布偶猫",
+    "aliases_zh": ["布偶"],
+    "description_zh": "温柔的大个子，抱起来会全身放松，特别温顺亲人。",
     "price_min": 1000,
     "price_max": 1500,
     "beginner_friendly": true,
@@ -20,6 +26,9 @@
     "good_for": ["first-time owners", "families with kids", "quiet homes"]
   },
   "Persian": {
+    "name_zh": "波斯猫",
+    "aliases_zh": ["波斯"],
+    "description_zh": "安静甜美，喜欢平和的环境和轻柔的抚摸。",
     "price_min": 900,
     "price_max": 1300,
     "beginner_friendly": true,
@@ -30,6 +39,9 @@
     "good_for": ["apartments", "quiet homes"]
   },
   "Scottish Fold": {
+    "name_zh": "苏格兰折耳猫",
+    "aliases_zh": ["折耳"],
+    "description_zh": "标志性的折耳和猫头鹰般的脸，爱玩但不闹人。",
     "price_min": 1000,
     "price_max": 1400,
     "beginner_friendly": true,
@@ -40,6 +52,9 @@
     "good_for": ["first-time owners", "families", "apartments"]
   },
   "Bengal": {
+    "name_zh": "孟加拉豹猫",
+    "aliases_zh": ["豹猫", "孟加拉"],
+    "description_zh": "野性十足的豹纹外表，活泼好动，聪明又好奇。",
     "price_min": 1200,
     "price_max": 1800,
     "beginner_friendly": false,
@@ -50,6 +65,9 @@
     "good_for": ["active owners", "large spaces", "experienced owners"]
   },
   "Russian Blue": {
+    "name_zh": "俄罗斯蓝猫",
+    "aliases_zh": ["俄蓝"],
+    "description_zh": "优雅的银蓝色被毛和明亮的绿眼睛，忠诚，见到陌生人会有点害羞。",
     "price_min": 700,
     "price_max": 1000,
     "beginner_friendly": true,
@@ -60,6 +78,9 @@
     "good_for": ["first-time owners", "apartments", "families"]
   },
   "Maine Coon": {
+    "name_zh": "缅因猫",
+    "aliases_zh": ["缅因"],
+    "description_zh": "猫中的温柔巨人，性格像狗，喜欢跟着主人走。",
     "price_min": 1000,
     "price_max": 1500,
     "beginner_friendly": false,
@@ -70,6 +91,9 @@
     "good_for": ["families with kids", "active owners", "large spaces"]
   },
   "Siamese": {
+    "name_zh": "暹罗猫",
+    "aliases_zh": ["暹罗"],
+    "description_zh": "爱说话、爱社交，和主人感情深，不喜欢长时间独处。",
     "price_min": 600,
     "price_max": 1000,
     "beginner_friendly": false,

@@ -65,7 +65,7 @@ def _words(text: str) -> List[str]:
 
 def _product_view(sku: str, with_stock: bool = True) -> dict:
     p = products()[sku]
-    view = {"sku": sku, "name": p["name"], "price": p["price"], "category": p["category"]}
+    view = {"sku": sku, "name": p["name"], "name_zh": p.get("name_zh", ""), "price": p["price"], "category": p["category"]}
     if with_stock:
         stock = stock_by_store(sku)
         view["stock_by_store"] = stock
@@ -99,6 +99,9 @@ def resolve_sku(token: str) -> Optional[str]:
     t = (token or "").strip()
     if t.upper() in products():
         return t.upper()
+    for sku, p in products().items():
+        if t and t == p.get("name_zh"):
+            return sku
     q = _words(t)
     scored = []
     for sku, p in products().items():
@@ -146,7 +149,7 @@ def price_lines(items: List[dict]) -> List[dict]:
     for it in items:
         p = products()[it["sku"]]
         lines.append({
-            "sku": it["sku"], "name": p["name"], "qty": it["qty"],
+            "sku": it["sku"], "name": p["name"], "name_zh": p.get("name_zh", ""), "qty": it["qty"],
             "unit_price": p["price"], "line_total": round(p["price"] * it["qty"], 2),
         })
     return lines

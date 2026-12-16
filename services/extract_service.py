@@ -60,11 +60,18 @@ _PROMPT = (
     "Do not guess, do not copy facts the assistant suggested unless the customer agreed, "
     "and OMIT any field that is unknown (never output 'unknown', 'none' or null). Use short plain values.\n\nFields:\n"
     + "\n".join(f"- {k}: {v}" for k, v in FIELDS.items())
+    + "\n\nThe chat may be in Chinese. Where a field lists fixed options, always use those exact English options "
+    "('cat', 'first-time', 'delivery', 'pickup', 'male', true...). Write stores as Downtown, Midtown or East End, "
+    "quantity as a digit, and product_name exactly as the assistant named it. "
+    "Keep names, addresses and other free text in the language the customer used."
     + "\n\nReturn JSON only, e.g. {\"customer_name\": \"Amy\", \"quantity\": 1}."
 )
 
 _EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
 _PHONE_RE = re.compile(r"(?:\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}")
+
+# Chinese mobile: 11 digits starting 13-19, optional +86. Checked first, or the pattern above cuts it short.
+_CN_PHONE_RE = re.compile(r"(?<!\d)(?:(?:\+|00)?86[\s-]?)?1[3-9]\d[\s-]?\d{4}[\s-]?\d{4}(?!\d)")
 
 
 def _regex_facts(messages: list) -> dict:
@@ -75,7 +82,7 @@ def _regex_facts(messages: list) -> dict:
         text = m.get("content", "")
         if e := _EMAIL_RE.search(text):
             facts["customer_email"] = e.group(0).rstrip(".-")  # drop sentence-ending dot
-        if p := _PHONE_RE.search(text):
+        if p := _CN_PHONE_RE.search(text) or _PHONE_RE.search(text):
             facts["customer_phone"] = p.group(0)
     return facts
 

@@ -1,5 +1,8 @@
 {
   "Golden Retriever": {
+    "name_zh": "金毛寻回犬",
+    "aliases_zh": ["金毛"],
+    "description_zh": "友善、可靠、值得信赖，是最受欢迎的家庭犬之一。",
     "price_min": 1200,
     "price_max": 1800,
     "beginner_friendly": true,
@@ -10,6 +13,9 @@
     "good_for": ["families with kids", "active owners", "first-time owners"]
   },
   "Labrador": {
+    "name_zh": "拉布拉多",
+    "aliases_zh": ["拉布拉多"],
+    "description_zh": "外向、性情稳定又温柔，和孩子及其他宠物都能相处得很好。",
     "price_min": 1000,
     "price_max": 1500,
     "beginner_friendly": true,
@@ -20,6 +26,9 @@
     "good_for": ["families with kids", "active owners", "first-time owners"]
   },
   "Cavalier King Charles": {
+    "name_zh": "查理士王小猎犬",
+    "aliases_zh": ["查理王", "查理士"],
+    "description_zh": "亲人、优雅、温柔，喜欢抱抱，也适合公寓生活。",
     "price_min": 1500,
     "price_max": 2000,
     "beginner_friendly": true,
@@ -30,6 +39,9 @@
     "good_for": ["apartments", "first-time owners", "families"]
   },
   "Beagle": {
+    "name_zh": "比格犬",
+    "aliases_zh": ["比格"],
+    "description_zh": "开朗、好奇、友善，很适合有孩子的家庭，喜欢到处探索。",
     "price_min": 800,
     "price_max": 1200,
     "beginner_friendly": true,
@@ -40,6 +52,9 @@
     "good_for": ["families with kids", "active owners", "first-time owners"]
   },
   "Border Collie": {
+    "name_zh": "边境牧羊犬",
+    "aliases_zh": ["边牧"],
+    "description_zh": "非常聪明，精力旺盛，需要有事可做和大量运动。",
     "price_min": 1000,
     "price_max": 1500,
     "beginner_friendly": false,
@@ -50,6 +65,9 @@
     "good_for": ["experienced owners", "active lifestyle", "large spaces"]
   },
   "Husky": {
+    "name_zh": "哈士奇",
+    "aliases_zh": ["哈士奇"],
+    "description_zh": "外形帅气，天性自由，需要大量运动和空间。",
     "price_min": 1000,
     "price_max": 1600,
     "beginner_friendly": false,
@@ -60,6 +78,9 @@
     "good_for": ["experienced owners", "active lifestyle", "cold climates"]
   },
   "Shih Tzu": {
+    "name_zh": "西施犬",
+    "aliases_zh": ["西施"],
+    "description_zh": "外向开朗，很适合公寓，喜欢被宠爱。",
     "price_min": 800,
     "price_max": 1200,
     "beginner_friendly": true,

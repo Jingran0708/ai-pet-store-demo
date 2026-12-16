@@ -16,6 +16,7 @@ Flow:
 """
 from fastapi import APIRouter, Request, HTTPException
 from agents import get_prompt
+from agents.language import is_chinese, language_rules
 from services.extract_service import extract_facts
 from services.ai_service import chat as ai_chat, chat_with_tools
 from services import agent_tools
@@ -44,7 +45,7 @@ def _resolve_wanted_sku(state: dict):
     return hits[0] if len(hits) == 1 else None
 
 
-def _guard_product_order(session_id: str, reply: str) -> str:
+def _guard_product_order(session_id: str, reply: str, zh: bool = False) -> str:
     """
     Make product orders reliable:
       - fix a wrong SKU in a single-item PRODUCT_ORDER tag
@@ -75,9 +76,14 @@ def _guard_product_order(session_id: str, reply: str) -> str:
     signature = f"{wanted}|{qty}|{method}"
     if wanted and qty and method in ("delivery", "pickup") and signature != state.get("last_order_signature"):
         from data.loader import products
-        name = products()[wanted]["name"]
+        product = products()[wanted]
+        name = product["name"]
         print(f"[guard] opening order form: {signature}")
         sess.update_session(session_id, {"last_order_signature": signature, "stage": "checkout"})
+        if zh:
+            how = "送货上门" if method == "delivery" else "到店自取"
+            return (f"好的，{product['name_zh']} {qty} 件，{how}。订单表格已经在下方打开，里面有总价和各门店的库存情况。"
+                    f" [ACTION:PRODUCT_ORDER|{wanted}:{qty}|{method}]")
         return (f"Perfect — {qty} x {name} for {method}. I've opened the order form below; it shows the "
                 f"total and which stores have it in stock. [ACTION:PRODUCT_ORDER|{wanted}:{qty}|{method}]")
     return reply
@@ -90,6 +96,7 @@ async def chat(request: Request):
     flow       = body.get("flow", "buy-pet")
     session_id = body.get("session_id", "")
     user_text  = messages[-1]["content"] if messages else ""
+    zh         = is_chinese(body.get("lang", "en"), user_text)
 
     # ── 1. Resolve or create session ───────────────────────────────────────────
     state = sess.get_session(session_id) if session_id else None
@@ -168,7 +175,7 @@ async def chat(request: Request):
 
     base_prompt   = get_prompt(flow)
     state_context = sess.build_state_context(session_id)
-    full_prompt   = base_prompt + state_context + safety_injection
+    full_prompt   = base_prompt + state_context + safety_injection + (language_rules() if zh else "")
 
     try:
         if flow == "buy-pet":
@@ -178,7 +185,7 @@ async def chat(request: Request):
             handlers = agent_tools.make_handlers(
                 lambda sku, label: sess.record_seen_product(session_id, sku, label))
             reply = await chat_with_tools(full_prompt, messages, agent_tools.TOOLS, handlers)
-            reply = _guard_product_order(session_id, reply)
+            reply = _guard_product_order(session_id, reply, zh)
     except RuntimeError as exc:
         raise HTTPException(status_code=502, detail=str(exc))
 

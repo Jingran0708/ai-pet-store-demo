@@ -39,7 +39,8 @@ def _find_breed(description: str) -> Optional[dict]:
     text = (description or "").lower()
     for breeds in (cat_breeds(), dog_breeds()):
         for name, b in breeds.items():
-            if name.lower() in text:
+            names = [name.lower(), b.get("name_zh", ""), *b.get("aliases_zh", [])]
+            if any(n and n in text for n in names):
                 return {"name": name, **b}
     return None
 

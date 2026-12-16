@@ -6,6 +6,8 @@
  * data-title  name shown at the top of the chat window (optional)
  * data-color  main colour as #RRGGBB (optional)
  *
+ * data-lang   "en" or "zh" (optional; follows the page's <html lang> otherwise)
+ *
  * Any button on the page can also open the chat, optionally with a first message:
  *   <button data-petchat-open="buy-pet" data-petchat-message="Tell me about Ragdolls">Ask</button>
  * data-petchat-open is "buy-pet", "appointment", or empty for the start screen.
@@ -16,6 +18,12 @@
   const origin = new URL(script.src).origin;
   const title = script.dataset.title || 'Chat with us';
   const color = /^#[0-9a-f]{6}$/i.test(script.dataset.color || '') ? script.dataset.color : '#534AB7';
+
+  const TEXT = {
+    en: { launch: 'Chat with us', close: 'Close chat' },
+    zh: { launch: '在线咨询', close: '关闭聊天' },
+  };
+  let lang = (script.dataset.lang || document.documentElement.lang || '').toLowerCase().startsWith('zh') ? 'zh' : 'en';
 
   let iframe = null, ready = false, queued = null, isOpen = false;
 
@@ -45,7 +53,7 @@
     <div class="wrap">
       <button class="launch" aria-haspopup="dialog">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-8 8H4l1.8-3.2A8 8 0 1 1 21 12z"/></svg>
-        Chat with us
+        <span></span>
       </button>
       <div class="panel" role="dialog">
         <div class="bar"><span></span>
@@ -60,6 +68,14 @@
   root.querySelector('.bar span').textContent = title;
   root.querySelector('.panel').setAttribute('aria-label', title);
 
+  function setLang(value) {
+    lang = value === 'zh' ? 'zh' : 'en';
+    launch.querySelector('span').textContent = TEXT[lang].launch;
+    closeBtn.setAttribute('aria-label', TEXT[lang].close);
+    if (ready) post({ type: 'petchat:lang', lang: lang });
+  }
+  setLang(lang);
+
   function post(msg) { iframe.contentWindow.postMessage(msg, origin); }
 
   function open(flow, message) {
@@ -67,7 +83,7 @@
       iframe = document.createElement('iframe');
       iframe.title = title;
       iframe.allow = 'microphone; autoplay; payment';
-      iframe.src = origin + '/widget?color=' + encodeURIComponent(color);
+      iframe.src = origin + '/widget?color=' + encodeURIComponent(color) + '&lang=' + lang;
       root.querySelector('.frame').appendChild(iframe);
     }
     isOpen = true;
@@ -91,6 +107,7 @@
     if (!iframe || e.source !== iframe.contentWindow || e.origin !== origin) return;
     if (e.data && e.data.type === 'petchat:ready') {
       ready = true;
+      setLang(lang);                    // in case it changed while loading
       if (queued) { post(queued); queued = null; }
     }
   });
@@ -104,5 +121,5 @@
 
   function mount() { document.body.appendChild(host); }
   if (document.body) mount(); else document.addEventListener('DOMContentLoaded', mount);
-  window.PetChat = { open: open, close: close };
+  window.PetChat = { open: open, close: close, setLang: setLang };
 })();

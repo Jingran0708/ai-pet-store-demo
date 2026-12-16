@@ -293,8 +293,11 @@ def get_customer_info(session_id: str) -> dict:
     if not reason and c.get("selected_kitten"):
         reason = f"Visit {c['selected_kitten']}"
     if not reason and c.get("symptoms"):
-        pet = c.get("pet_name") or "my pet"
-        reason = f"After-sales health check for {pet}: {c['symptoms']}"
+        if any("\u4e00" <= ch <= "\u9fff" for ch in str(c["symptoms"])):
+            reason = f"{c.get('pet_name') or '宠物'}售后健康检查：{c['symptoms']}"
+        else:
+            pet = c.get("pet_name") or "my pet"
+            reason = f"After-sales health check for {pet}: {c['symptoms']}"
     info = {
         "name":           c.get("customer_name"),
         "phone":          c.get("customer_phone"),

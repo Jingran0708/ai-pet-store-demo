@@ -19,7 +19,7 @@ OPENAI_TEMPERATURE: float = 0.7
 # Voice (OpenAI text-to-speech, used by the web chat)
 TTS_MODEL:           str = "gpt-4o-mini-tts"
 TTS_VOICE:           str = "coral"
-TTS_INSTRUCTIONS:    str = "Speak like a warm, friendly pet store assistant: natural, relaxed and caring, at a comfortable pace."
+TTS_INSTRUCTIONS:    str = "Speak like a warm, friendly pet store assistant: natural, lively and caring, at a brisk conversational pace without long pauses."
 TTS_MAX_CHARS:       int = 600   # the web page sends at most 500
 TTS_MAX_PER_SESSION: int = 60    # spending guards: over the cap, the browser voice is used
 TTS_MAX_PER_HOUR:    int = 300

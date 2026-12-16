@@ -48,11 +48,12 @@ def demo_data():
     return {
         "breeds": [
             {"name": n, "price_min": breeds[n]["price_min"], "price_max": breeds[n]["price_max"],
-             "description": breeds[n]["description"]}
+             "description": breeds[n]["description"],
+             "name_zh": breeds[n]["name_zh"], "description_zh": breeds[n]["description_zh"]}
             for n in _DEMO_BREEDS if n in breeds
         ],
         "products": [
-            {"name": catalogue[s]["name"], "price": catalogue[s]["price"],
+            {"name": catalogue[s]["name"], "name_zh": catalogue[s]["name_zh"], "price": catalogue[s]["price"],
              "in_stock": sum(inv.stock_by_store(s).values()) > 0}
             for s in _DEMO_SKUS if s in catalogue
         ],

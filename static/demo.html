@@ -8,6 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700&family=Nunito+Sans:wght@400;600;700&display=swap">
+<script src="/static/i18n.js"></script>
 <style>
 :root{--green:#2F6B4F;--green-dark:#1F4B37;--mint:#E4F0E9;--sun:#F6C445;--ink:#1D2B24;--muted:#55645C;--line:#D5E0D9}
 *{box-sizing:border-box;margin:0}
@@ -25,6 +26,7 @@ nav a{color:var(--ink);text-decoration:none;font-weight:600}
 nav a:hover{color:var(--green);text-decoration:underline}
 button,.btn{font:inherit;font-weight:700;border-radius:999px;border:2px solid var(--green);padding:11px 22px;cursor:pointer;background:var(--green);color:#fff}
 button:hover{background:var(--green-dark);border-color:var(--green-dark)}
+header button{padding:7px 16px;font-size:.9rem}
 button.line{background:transparent;color:var(--green)}
 button.line:hover{background:var(--mint);border-color:var(--green)}
 :focus-visible{outline:3px solid var(--sun);outline-offset:2px}
@@ -61,6 +63,7 @@ footer a{color:inherit}
 <header><div class="wrap">
   <div class="logo">Happy Paws</div>
   <nav aria-label="Main"><a href="#pets">Pets</a><a href="#shop">Food &amp; toys</a><a href="#stores">Stores</a></nav>
+  <button class="line" data-lang-btn></button>
 </div></header>
 
 <div class="hero"><div class="wrap">
@@ -121,28 +124,36 @@ async function addPhoto(box,breed){
     if(src){const img=el('img',{src,alt:breed});img.onerror=()=>img.remove();box.append(img);}
   }catch(e){/* keep the plain background */}
 }
-fetch('/demo-data').then(r=>r.json()).then(d=>{
+const photos={};   // keep loaded photos when the language changes
+function render(d){
+  ['pet-list','product-list','store-list'].forEach(id=>document.getElementById(id).replaceChildren());
   d.breeds.forEach(b=>{
-    const photo=el('div',{className:'photo'});addPhoto(photo,b.name);
+    const photo=photos[b.name]||(photos[b.name]=el('div',{className:'photo'}));
+    if(!photo.dataset.asked){photo.dataset.asked='1';addPhoto(photo,b.name);}
     document.getElementById('pet-list').append(el('article',{className:'pet'},photo,
-      el('h3',{textContent:b.name}),
-      el('div',{className:'price',textContent:money(b.price_min)+' to '+money(b.price_max)}),
-      el('p',{textContent:b.description}),
-      askButton('Ask about this breed','buy-pet',"I'm interested in a "+b.name+'. Would it suit me?')));
+      el('h3',{textContent:nameOf(b)}),
+      el('div',{className:'price',textContent:LANG==='zh'?b.price_min.toLocaleString()+' 至 '+b.price_max.toLocaleString()+' 加元':money(b.price_min)+' to '+money(b.price_max)}),
+      el('p',{textContent:LANG==='zh'?b.description_zh:b.description}),
+      askButton('Ask about this breed','buy-pet',t("I'm interested in a {name}. Would it suit me?",{name:nameOf(b)}))));
   });
   d.products.forEach(p=>{
     document.getElementById('product-list').append(el('li',{},
-      el('span',{textContent:p.name+(p.in_stock?'':' (out of stock)')}),
+      el('span',{textContent:p.in_stock?nameOf(p):t('{name} (out of stock)',{name:nameOf(p)})}),
       el('b',{textContent:'$'+p.price.toFixed(2)}),
-      askButton('Order in chat','appointment','I want to order '+p.name+'.')));
+      askButton('Order in chat','appointment',t('I want to order {name}.',{name:nameOf(p)}))));
   });
   d.stores.forEach(s=>{
     document.getElementById('store-list').append(el('div',{},
       el('h3',{textContent:s.name.replace('Happy Paws ','')}),
       el('p',{textContent:s.address}),el('p',{textContent:s.phone}),
-      el('p',{textContent:'Every day, '+d.open_hour+' am to '+(d.close_hour-12)+' pm'})));
+      el('p',{textContent:t('Every day, {open} am to {close} pm',{open:d.open_hour,close:d.close_hour-12})})));
   });
+}
+fetch('/demo-data').then(r=>r.json()).then(d=>{
+  render(d);
+  document.addEventListener('langchange',()=>render(d));
 });
+document.addEventListener('langchange',()=>window.PetChat&&PetChat.setLang(LANG));
 </script>
 <!-- This is the only line a store adds to its own website -->
 <script src="/widget.js" data-title="Happy Paws" data-color="#2F6B4F" defer></script>

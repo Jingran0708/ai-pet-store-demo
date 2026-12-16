@@ -1,66 +1,79 @@
 {
   "CAT001": {
     "name": "Royal Canin Adult Cat Dry Food 2kg",
+    "name_zh": "皇家成猫干粮 2kg",
     "price": 28.99,
     "category": "cat_food"
   },
   "CAT002": {
     "name": "Whiskas Wet Food Variety Pack 12 cans",
+    "name_zh": "伟嘉猫湿粮多口味装 12罐",
     "price": 18.99,
     "category": "cat_food"
   },
   "CAT003": {
     "name": "Hills Science Diet Kitten Food 1.6kg",
+    "name_zh": "希尔思科学幼猫粮 1.6kg",
     "price": 32.99,
     "category": "cat_food"
   },
   "CAT004": {
     "name": "Fancy Feast Classic Pate 24 pack",
+    "name_zh": "珍致经典猫罐头 24罐",
     "price": 22.99,
     "category": "cat_food"
   },
   "CAT005": {
     "name": "Royal Canin Kitten Dry Food 2kg",
+    "name_zh": "皇家幼猫干粮 2kg",
     "price": 32.99,
     "category": "cat_food"
   },
   "CAT006": {
     "name": "Whiskas Kitten Wet Food 12-pack",
+    "name_zh": "伟嘉幼猫湿粮 12包",
     "price": 16.99,
     "category": "cat_food"
   },
   "DOG001": {
     "name": "Royal Canin Adult Dog Dry Food 4kg",
+    "name_zh": "皇家成犬干粮 4kg",
     "price": 45.99,
     "category": "dog_food"
   },
   "DOG002": {
     "name": "Pedigree Wet Food 12 pack",
+    "name_zh": "宝路狗湿粮 12包",
     "price": 16.99,
     "category": "dog_food"
   },
   "DOG003": {
     "name": "Hills Science Diet Puppy Food 3kg",
+    "name_zh": "希尔思科学幼犬粮 3kg",
     "price": 38.99,
     "category": "dog_food"
   },
   "DOG004": {
     "name": "Orijen Original Dry Dog Food 2kg",
+    "name_zh": "渴望原味狗干粮 2kg",
     "price": 42.99,
     "category": "dog_food"
   },
   "ACC001": {
     "name": "Cat Feather Wand Toy",
+    "name_zh": "羽毛逗猫棒",
     "price": 12.99,
     "category": "accessory"
   },
   "ACC002": {
     "name": "Slicker Brush (cats/dogs)",
+    "name_zh": "宠物针梳（猫狗通用）",
     "price": 16.99,
     "category": "accessory"
   },
   "ACC003": {
     "name": "Stainless Steel Water Fountain",
+    "name_zh": "不锈钢宠物饮水机",
     "price": 39.99,
     "category": "accessory"
   }
