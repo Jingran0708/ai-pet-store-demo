@@ -16,8 +16,11 @@ Twilio webhook flow:
 5. When ready_to_book is true and required fields are present, we book it,
    text the customer, and email the store — then close the call.
 """
-from fastapi import APIRouter, Request, Response
-from datetime import datetime
+from html import escape
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.concurrency import run_in_threadpool
+from twilio.request_validator import RequestValidator
 import json
 import re
 
@@ -25,7 +28,7 @@ from agents.phone_agent import build_prompt
 from services.ai_service import chat as ai_chat
 from services import appointment_service as appt_svc
 from services.email_service import send as send_email, STORE_EMAIL
-from services.sms_service import send_appointment_confirmation_sms
+from services.sms_service import TWILIO_AUTH_TOKEN, send_appointment_confirmation_sms
 from config import STORES
 
 router = APIRouter()
@@ -33,6 +36,18 @@ router = APIRouter()
 # All per-call data lives here, keyed by Twilio's CallSid.
 # { call_sid: {"history": [...], "state": {...}, "booked": bool, "last_prompt": str, "noinput_count": int} }
 CALLS: dict = {}
+
+async def _from_twilio(request: Request) -> None:
+    """Reject webhooks that Twilio did not sign, so strangers can't run up the AI and SMS bill."""
+    if not TWILIO_AUTH_TOKEN:
+        return      # phone line not set up (local development)
+    form = await request.form()
+    proto = request.headers.get("x-forwarded-proto", request.url.scheme).split(",")[0].strip()
+    url = str(request.url.replace(scheme=proto))
+    if not RequestValidator(TWILIO_AUTH_TOKEN).validate(url, dict(form), request.headers.get("x-twilio-signature", "")):
+        print("[phone] rejected a request without a valid Twilio signature")
+        raise HTTPException(status_code=403, detail="Forbidden")
+
 
 REQUIRED_FOR_BOOKING = ["name", "store", "date", "time", "phone"]
 
@@ -53,7 +68,7 @@ def _new_call() -> dict:
 
 def _twiml(say_text: str, call: dict = None, gather: bool = True, hangup: bool = False, allow_keypad: bool = False) -> Response:
     """Build a TwiML response. gather=True listens for the next turn."""
-    safe_text = say_text.replace("&", "and")
+    safe_text = say_text.replace("&", "and").replace("<", "").replace(">", "")
     if gather and call is not None:
         call["last_prompt"] = safe_text
     if gather:
@@ -82,7 +97,7 @@ def _twiml(say_text: str, call: dict = None, gather: bool = True, hangup: bool =
     return Response(content=body, media_type="application/xml")
 
 
-@router.post("/voice/incoming")
+@router.post("/voice/incoming", dependencies=[Depends(_from_twilio)])
 async def voice_incoming(request: Request):
     """First webhook Twilio hits when a call comes in."""
     form = await request.form()
@@ -96,7 +111,7 @@ async def voice_incoming(request: Request):
     return _twiml(greeting, call=call)
 
 
-@router.post("/voice/respond")
+@router.post("/voice/respond", dependencies=[Depends(_from_twilio)])
 async def voice_respond(request: Request):
     """Called every time Twilio finishes transcribing (or keying in) what the caller said."""
     form = await request.form()
@@ -149,17 +164,17 @@ async def voice_respond(request: Request):
             number_to_leave = phone_match.group(0) if phone_match else digits
             store_html = f"""
             <h2>Customer Requested a Callback</h2>
-            <p><strong>Name:</strong> {call['state'].get('name') or 'Unknown'}</p>
-            <p><strong>Callback number:</strong> {number_to_leave}</p>
+            <p><strong>Name:</strong> {escape(str(call['state'].get('name') or 'Unknown'))}</p>
+            <p><strong>Callback number:</strong> {escape(number_to_leave)}</p>
             """
-            send_email(STORE_EMAIL, "Customer Callback Request", store_html)
+            await run_in_threadpool(send_email, STORE_EMAIL, "Customer Callback Request", store_html)
             reply = "Thank you, I've passed your number along and our team will reach out to you shortly. Is there anything else I can help you with in the meantime?"
         else:
             reply = "No problem — feel free to call back anytime if you'd like to leave a number. Is there anything else I can help you with?"
         call["history"].append({"role": "assistant", "content": reply})
         return _twiml(reply, call=call)
 
-    today_str = datetime.now().strftime("%A, %B %d, %Y")
+    today_str = appt_svc.store_now().strftime("%A, %B %d, %Y")
     base_prompt = build_prompt(today=today_str)
     context_note = _build_context_note(call["state"], caller_number, call["booked"])
     full_prompt = base_prompt + context_note
@@ -220,7 +235,7 @@ async def voice_respond(request: Request):
             # Let the caller know what's still needed instead of silently looping.
             nudge = f" I just need your {missing[0].replace('_', ' ')} to finish booking — could you give me that?"
             return _twiml(spoken_reply + nudge, call=call, allow_keypad=_wants_phone(spoken_reply))
-        confirmation_line = _do_booking(call, caller_number)
+        confirmation_line = await run_in_threadpool(_do_booking, call, caller_number)
         call["booked"] = True
         final_text = f"{spoken_reply} {confirmation_line}"
         call["history"].append({"role": "assistant", "content": confirmation_line})
@@ -329,6 +344,8 @@ def _do_booking(call: dict, caller_number: str) -> str:
     appt_id = appt_svc.book(store, date, time, {
         "name": name, "phone": phone, "email": "", "reason": reason,
     })
+    if not appt_id:
+        return "It looks like that time slot just got taken. Please call back so we can find another time that works for you!"
     store_phone = appt_svc.get_store_phone(store)
     print(f"[PHONE DEBUG] booked appt_id={appt_id}, now sending SMS to {phone!r}")
 
@@ -340,13 +357,13 @@ def _do_booking(call: dict, caller_number: str) -> str:
     store_html = f"""
     <h2>New Phone Appointment Booking</h2>
     <p><strong>Confirmation #:</strong> {appt_id}</p>
-    <p><strong>Customer:</strong> {name}</p>
-    <p><strong>Pet:</strong> {pet_name or 'N/A'}</p>
-    <p><strong>Phone:</strong> {phone}</p>
-    <p><strong>Store:</strong> {store} ({store_phone})</p>
-    <p><strong>Date:</strong> {date}</p>
-    <p><strong>Time:</strong> {time}</p>
-    <p><strong>Reason:</strong> {reason}</p>
+    <p><strong>Customer:</strong> {escape(str(name))}</p>
+    <p><strong>Pet:</strong> {escape(str(pet_name or 'N/A'))}</p>
+    <p><strong>Phone:</strong> {escape(str(phone))}</p>
+    <p><strong>Store:</strong> {escape(str(store))} ({store_phone})</p>
+    <p><strong>Date:</strong> {escape(str(date))}</p>
+    <p><strong>Time:</strong> {escape(str(time))}</p>
+    <p><strong>Reason:</strong> {escape(str(reason))}</p>
     """
     email_result = send_email(STORE_EMAIL, f"Phone Booking Confirmed - {appt_id}", store_html)
     print(f"[PHONE DEBUG] Email result: {email_result!r}")

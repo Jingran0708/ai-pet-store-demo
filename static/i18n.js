@@ -24,6 +24,9 @@ const ZH={
   '{name} (out of stock)':'{name}（缺货）',
   'Every day, {open} am to {close} pm':'每天上午 {open} 点至晚上 {close} 点',
 
+  // Missing page
+  'Page not found':'找不到这个页面',"This page doesn't exist, or the link is out of date.":'页面不存在，或者链接已经失效。','Back to the store':'返回商店首页',
+
   // Cookies and privacy
   'We use essential cookies to maintain your conversation session. No personal data is shared with third parties.':'我们只使用必要的 Cookie 来保持您的对话，不会向第三方共享个人信息。',
   'Learn more':'了解详情','Got it':'知道了','Cookie & Privacy Notice':'Cookie 与隐私说明',
@@ -44,7 +47,14 @@ const ZH={
 
   // Chat
   'Back':'返回','AI Agent':'智能助手','Pet Purchase AI':'选宠助手','Voice check':'语音检测','Voice':'语音','Stop':'停止',
-  'Type your message or use mic...':'输入消息，或使用语音...',
+  'Type your message...':'输入消息...','Send':'发送','Try again':'重试','Still working on it...':'还在处理，请稍等...',
+  'Sorry, something went wrong.':'抱歉，出了点问题。','This is taking too long.':'等待时间过长，请重试。',"We can't reach the server. Please check your connection.":'连接不上服务器，请检查网络后重试。',
+  'The assistant is temporarily unavailable.':'智能助手暂时无法回复，请稍后重试。','The assistant took too long to reply.':'智能助手回复超时，请重试。',
+  'Too many requests. Please wait a minute and try again.':'操作太频繁了，请等一分钟再试。',
+  'Could not load times. Please choose the date again.':'时间加载失败，请重新选择日期。',
+  'Please enter your name, phone number and a valid email.':'请填写姓名、电话和有效的邮箱。','Please choose a store, date and time from the list.':'请从列表中选择门店、日期和时间。',
+  'Please enter a valid email address.':'请输入有效的邮箱地址。','Please enter your name and a valid phone number or email.':'请填写姓名，以及有效的电话或邮箱。',
+  "We couldn't send your message. Please try again or call us.":'消息没有发送成功，请重试或致电门店。',
   'In voice mode, replies are read aloud by an AI-generated voice.':'语音模式下，回复由 AI 合成语音朗读。',
   "Hi there! Welcome to Happy Paws. I'm here to help you find your perfect furry companion. Are you thinking about a cat or a dog today?":'您好，欢迎来到 Happy Paws！我来帮您找到最合适的毛孩子。您想养猫咪还是狗狗呢？',
   'Hello! Welcome to Happy Paws. I can help you book an appointment, answer product questions, or assist with after-sales support. What brings you in today?':'您好，欢迎来到 Happy Paws！我可以帮您预约到店、解答商品问题，或者处理售后。请问今天有什么可以帮您？',

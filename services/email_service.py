@@ -8,6 +8,7 @@ import urllib.request
 import urllib.error
 import json
 import ssl
+import threading
 import certifi
 from html import escape
 import time
@@ -40,29 +41,34 @@ def _base_layout(header_title: str, header_sub: str, body_html: str) -> str:
 
 
 _recent: deque = deque()   # (time, address) of customer emails in the last day
+_recent_lock = threading.Lock()
 
 
 def _within_limits(address: str) -> bool:
     """Count this customer email, or return False if a cap is reached."""
     now = time.time()
-    while _recent and now - _recent[0][0] > 86400:
-        _recent.popleft()
     address = address.strip().lower()
-    last_hour = sum(1 for t, a in _recent if a == address and now - t < 3600)
-    if len(_recent) >= EMAIL_MAX_PER_DAY or last_hour >= EMAIL_MAX_PER_ADDRESS_HOUR:
-        return False
-    _recent.append((now, address))
-    return True
+    with _recent_lock:
+        while _recent and now - _recent[0][0] > 86400:
+            _recent.popleft()
+        last_hour = sum(1 for t, a in _recent if a == address and now - t < 3600)
+        if len(_recent) >= EMAIL_MAX_PER_DAY or last_hour >= EMAIL_MAX_PER_ADDRESS_HOUR:
+            return False
+        _recent.append((now, address))
+        return True
 
 
-def _send_one(recipient: str, subject: str, html_body: str) -> str:
+def _send_one(recipient: str, subject: str, html_body: str, reply_to: str = "") -> str:
     """Send one email via Resend. Returns '' on success, or an error message."""
-    payload = json.dumps({
+    message = {
         "from": EMAIL_FROM,
         "to": [recipient],
         "subject": subject,
         "html": html_body,
-    }).encode("utf-8")
+    }
+    if reply_to:
+        message["reply_to"] = reply_to
+    payload = json.dumps(message).encode("utf-8")
     req = urllib.request.Request(
         "https://api.resend.com/emails",
         data=payload,
@@ -84,31 +90,49 @@ def _send_one(recipient: str, subject: str, html_body: str) -> str:
         return str(exc)
 
 
-def send(to_addr: str, subject: str, html_body: str) -> str:
+def _store_notice(title: str, rows: list) -> str:
+    """Email body for the store: what happened and how to reach the customer. Values are escaped here."""
+    cells = "".join(
+        f"<tr><td style='color:#6b6b6b;padding:6px 16px 6px 0;vertical-align:top;white-space:nowrap'>{escape(label)}</td>"
+        f"<td style='padding:6px 0'>{escape(str(value))}</td></tr>"
+        for label, value in rows if value not in (None, ""))
+    return f"""
+    <div style="font-family:sans-serif;max-width:560px;margin:0 auto;color:#1a1a1a">
+      <h2 style="color:{BRAND_PURPLE};font-size:20px">{escape(title)}</h2>
+      <table style="font-size:14px;width:100%">{cells}</table>
+      <p style="font-size:12px;color:#6b6b6b;margin-top:20px">Sent to the store by your website chat.</p>
+    </div>"""
+
+
+def send(to_addr: str, subject: str, html_body: str, store_subject: str = "", store_html: str = "") -> str:
     """
-    Send an HTML email to the customer and the store, independently:
-    one failing does not stop the other.
+    Send the customer their email and the store its own notice, independently:
+    one failing does not stop the other. Replying to the store's notice writes to the customer.
     Returns 'sent', 'customer_failed', 'store_failed' or 'failed'.
     Error details go to the server log only: this status is shown to website visitors.
     """
     if to_addr and to_addr != STORE_EMAIL and not _within_limits(to_addr):
         print("[email] limit reached, nothing sent")
         return "failed"
-    recipients = [r for r in dict.fromkeys([to_addr, STORE_EMAIL]) if r]
-    if not recipients:
+    jobs = []      # (label, recipient, subject, body, reply-to)
+    if to_addr and (to_addr != STORE_EMAIL or store_html):
+        jobs.append(("customer", to_addr, subject, html_body, ""))
+    if STORE_EMAIL:
+        jobs.append(("store", STORE_EMAIL, store_subject or subject, store_html or html_body,
+                     to_addr if to_addr != STORE_EMAIL else ""))
+    if not jobs:
         return "failed"
 
     failed = []
-    for recipient in recipients:
-        err = _send_one(recipient, subject, html_body)
+    for label, recipient, job_subject, job_body, reply_to in jobs:
+        err = _send_one(recipient, job_subject, job_body, reply_to)
         if err:
-            label = "store" if recipient == STORE_EMAIL else "customer"
             print(f"[email] send to {label} failed: {err}")
             failed.append(label)
 
     if not failed:
         return "sent"
-    if len(failed) < len(recipients):
+    if len(failed) < len(jobs):
         return f"{failed[0]}_failed"
     return "failed"
 
@@ -118,6 +142,10 @@ def send_appointment_confirmation(
     appt_id: str, store: str, store_phone: str,
     date: str, time: str, reason: str,
 ) -> str:
+    notice = _store_notice("New appointment", [
+        ("Customer", name), ("Phone", phone), ("Email", email), ("Store", store),
+        ("Date", date), ("Time", time), ("Reason", reason), ("Appointment ID", appt_id)])
+    store_subject = f"New appointment: {date} {time}, {store} ({appt_id})"
     # Escape visitor input so nobody can inject links or HTML into our emails
     name, phone, store, date, time, reason = (escape(str(v)) for v in (name, phone, store, date, time, reason))
     body = f"""
@@ -135,7 +163,7 @@ def send_appointment_confirmation(
     </div>
     <p style="font-size:14px;color:#6b6b6b">Please arrive 5 minutes early. To reschedule, contact us at least 2 hours before your appointment.</p>"""
     html = _base_layout("Appointment", "Appointment Confirmation", body)
-    return send(email, f"Appointment Confirmed - {appt_id}", html)
+    return send(email, f"Appointment Confirmed - {appt_id}", html, store_subject, notice)
 
 
 def send_order_confirmation(
@@ -145,8 +173,15 @@ def send_order_confirmation(
     card_last4: str, method: str,
     address: str = "", pickup_store: str = "", pickup_time: str = "",
     delivery_time: str = "", delivery_from_store: str = "", store_phone: str = "",
-    is_pet: bool = False, simulated_payment: bool = False,
+    is_pet: bool = False, simulated_payment: bool = False, phone: str = "",
 ) -> str:
+    notice = _store_notice("New order (demo, no money charged)" if simulated_payment else "New order", [
+        ("Customer", name), ("Phone", phone), ("Email", email),
+        ("Items", ", ".join([item] + [a.get("name", "") for a in addons])),
+        ("Total", f"${total:.2f}"), ("Method", "Store pickup" if method == "pickup" else "Delivery"),
+        ("Pickup store", pickup_store), ("Pickup time", pickup_time),
+        ("Deliver to", address), ("Delivery time", delivery_time),
+        ("Ships from", delivery_from_store if method != "pickup" else ""), ("Order ID", order_id)])
     name, item, address, pickup_store, pickup_time, delivery_time = (
         escape(str(v)) for v in (name, item, address, pickup_store, pickup_time, delivery_time))
     addons_rows = "".join(
@@ -198,18 +233,16 @@ def send_order_confirmation(
     </div>
     <p style="font-size:14px;color:#6b6b6b">Thank you for shopping with Happy Paws!</p>"""
     html = _base_layout("Order", "Order Confirmation", body)
-    return send(email, f"Order Confirmed - {order_id}", html)
+    return send(email, f"Order Confirmed - {order_id}", html, f"New order {order_id}: ${total:.2f}", notice)
 
 
 def send_inquiry_notification(name: str, email: str, phone: str, inquiry: str) -> str:
-    to_addr = email
-    name, email, phone, inquiry = (escape(str(v)) for v in (name, email, phone, inquiry))
+    notice = _store_notice("New customer inquiry", [
+        ("Customer", name), ("Phone", phone), ("Email", email), ("Message", inquiry)])
     body = f"""
-    <h2 style="color:{BRAND_PURPLE}">New Customer Inquiry</h2>
-    <table style="font-size:14px;width:100%">
-      <tr><td style="color:#6b6b6b;padding:6px 0;width:120px">Name</td><td>{name}</td></tr>
-      <tr><td style="color:#6b6b6b;padding:6b 0">Email</td><td>{email}</td></tr>
-      <tr><td style="color:#6b6b6b;padding:6px 0">Phone</td><td>{phone}</td></tr>
-      <tr><td style="color:#6b6b6b;padding:6px 0;vertical-align:top">Inquiry</td><td>{inquiry}</td></tr>
-    </table>"""
-    return send(to_addr, "We received your inquiry - Happy Paws", body)
+    <p>Hi <strong>{escape(name)}</strong>, thank you for contacting us. Our team will get back to you soon.</p>
+    <p style="font-size:14px;color:#6b6b6b">Your message:</p>
+    <p style="background:white;border-radius:10px;padding:16px;border:1px solid #e0dff8;font-size:14px;white-space:pre-wrap">{escape(inquiry)}</p>"""
+    return send(email, "We received your inquiry - Happy Paws",
+                _base_layout("Inquiry", "We received your message", body),
+                f"New inquiry from {name}", notice)

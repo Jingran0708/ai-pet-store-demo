@@ -26,17 +26,20 @@ body{font-family:'Segoe UI',system-ui,sans-serif;background:var(--bg);color:var(
 .phone-contact-number{font-size:20px;font-weight:700;color:var(--text);}
 .call-now-btn{background:var(--purple);color:white;border:none;border-radius:10px;padding:11px 22px;font-size:14px;font-weight:600;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:7px;white-space:nowrap;}
 .call-now-btn:hover{background:var(--purple-dark);}
-#agent-view{display:none;max-width:640px;margin:0 auto;padding:1rem 1.5rem 2rem;}
+#agent-view{display:none;max-width:680px;margin:0 auto;padding:1rem 1.25rem;height:100vh;height:100dvh;flex-direction:column;}
+#agent-view[style*="block"]{display:flex!important;}
+#thread{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:4px 10px 12px 2px;scrollbar-width:thin;}
 .top-bar{display:flex;align-items:center;justify-content:space-between;margin-bottom:1rem;}
 .back-btn{background:none;border:none;font-size:14px;color:var(--muted);cursor:pointer;display:flex;align-items:center;gap:5px;}
 .back-btn:hover{color:var(--text);}
 .status{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted);}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--success);}
-.chat-area{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:1.25rem;min-height:320px;max-height:420px;overflow-y:auto;display:flex;flex-direction:column;gap:12px;margin-bottom:12px;}
+.chat-area{display:flex;flex-direction:column;gap:12px;margin-bottom:14px;}
 .msg{display:flex;gap:9px;align-items:flex-start;}
 .msg.user{flex-direction:row-reverse;}
-.bubble{max-width:78%;padding:11px 15px;font-size:14px;line-height:1.65;}
-.msg.ai .bubble{background:var(--purple-light);color:var(--text);border-radius:4px 16px 16px 16px;}
+.bubble{max-width:82%;padding:10px 14px;font-size:15px;line-height:1.55;overflow-wrap:anywhere;}
+.msg.ai .bubble{background:var(--card);border:1px solid var(--border);color:var(--text);border-radius:4px 16px 16px 16px;}
+.msg.user .avatar{display:none;}
 .msg.user .bubble{background:var(--purple);color:white;border-radius:16px 4px 16px 16px;}
 .avatar{width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;flex-shrink:0;margin-top:2px;}
 .ai-av{background:var(--purple-light);color:var(--purple);}
@@ -45,10 +48,11 @@ body{font-family:'Segoe UI',system-ui,sans-serif;background:var(--bg);color:var(
 .pet-img-card img{width:100%;max-height:200px;object-fit:cover;display:block;}
 .pet-img-label{padding:8px 12px;font-size:13px;color:var(--muted);display:flex;align-items:center;gap:5px;}
 .quick-btns{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:10px;}
-.qbtn{background:white;border:1px solid var(--border);border-radius:20px;padding:7px 15px;font-size:13px;cursor:pointer;color:var(--text);transition:all 0.1s;}
-.qbtn:hover{border-color:var(--purple);color:var(--purple);}
-.input-row{display:flex;gap:9px;align-items:center;}
-.input-row input{flex:1;border:1px solid var(--border);border-radius:10px;padding:10px 14px;font-size:14px;outline:none;}
+.qbtn{background:white;border:1px solid var(--purple);border-radius:22px;min-height:40px;padding:8px 16px;font-size:14px;font-family:inherit;cursor:pointer;color:var(--purple);transition:background 0.1s;}
+.qbtn:hover{background:var(--purple-light);}
+.input-row{display:flex;gap:8px;align-items:stretch;padding-top:8px;border-top:1px solid var(--border);}
+.input-row button{min-height:44px;min-width:44px;justify-content:center;font-family:inherit;}
+.input-row input{flex:1;border:1px solid var(--border);border-radius:10px;padding:10px 14px;font-size:16px;font-family:inherit;outline:none;}
 .input-row input:focus{border-color:var(--purple);}
 .input-row input.listening{border-color:#e53e3e;background:#fff5f5;}
 .send-btn{background:var(--purple);color:white;border:none;border-radius:10px;padding:10px 16px;font-size:14px;cursor:pointer;}
@@ -58,7 +62,7 @@ body{font-family:'Segoe UI',system-ui,sans-serif;background:var(--bg);color:var(
 .mic-btn:hover{border-color:var(--purple);color:var(--purple);}
 .mic-btn.active{background:#fff5f5;border-color:#e53e3e;color:#e53e3e;animation:pulse 1s infinite;}
 @keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.08)}}
-.voice-status{text-align:center;font-size:12px;color:#e53e3e;margin-bottom:6px;min-height:18px;}
+.voice-status{text-align:center;font-size:13px;color:#c53030;}.voice-status:not(:empty){padding:6px 0;}
 .voice-diag{background:#1a1a1a;color:#e0e0e0;border-radius:10px;padding:14px;font-size:12px;font-family:monospace;margin-bottom:10px;line-height:1.8;display:none;}
 .voice-diag .ok{color:#4ade80;}.voice-diag .warn{color:#facc15;}.voice-diag .err{color:#f87171;}
 .voice-diag-btn{font-size:11px;padding:3px 10px;border-radius:6px;border:1px solid var(--border);background:var(--bg);color:var(--muted);cursor:pointer;margin-left:8px;}
@@ -93,6 +97,8 @@ body{font-family:'Segoe UI',system-ui,sans-serif;background:var(--bg);color:var(
 .sq-error{font-size:13px;color:#c0392b;padding:8px 0;}
 /* Narrow screens: let fields and cards shrink instead of running off the edge */
 .field-row>*,.card-row>*,.input-row input{min-width:0;}
+.field-row input,.field-row select,.field-full,.card-row input{min-height:44px;}
+@media(pointer:coarse){.field-row input,.field-row select,.field-row textarea,.field-full,.card-row input{font-size:16px;}}
 @media(max-width:480px){.choice-grid{grid-template-columns:1fr;}#landing{padding:2rem 1.25rem;}#agent-view{padding:1rem 1rem 1.5rem;}}
 /* Inside the embedded widget (/widget) */
 .powered{display:none;}
@@ -105,17 +111,19 @@ body{font-family:'Segoe UI',system-ui,sans-serif;background:var(--bg);color:var(
 .embed body{display:flex;flex-direction:column;height:100vh;height:100dvh;min-height:0;}
 .embed #landing,.embed #success-view{flex:1;min-height:0;overflow-y:auto;width:100%;}
 .embed #success-view{margin:0 auto;}
-.embed #agent-view{flex:1;min-height:0;width:100%;padding:.75rem 1rem .25rem;}
-.embed #agent-view[style*="block"]{display:flex!important;flex-direction:column;}
+.embed #agent-view{flex:1;height:auto;min-height:0;width:100%;padding:.6rem .9rem 0;}
 .embed .top-bar{margin-bottom:.6rem;}
-.embed .chat-area{flex:1 1 140px;min-height:120px;max-height:none;}
-.embed #action-area{flex:0 1 auto;min-height:0;max-height:62%;overflow-y:auto;}
-.embed .powered{display:block;text-align:center;font-size:11px;color:var(--muted);padding:6px 0 8px;}
+.embed .powered{display:block;text-align:center;font-size:12px;color:var(--muted);padding:6px 0 8px;}
 .embed .powered a{color:inherit;cursor:pointer;text-decoration:underline;}
 .demo-card-hint{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--purple-light);border-radius:8px;padding:10px 12px;margin-bottom:10px;font-size:12px;line-height:1.6;}
 .demo-card-hint strong{font-size:14px;white-space:nowrap;}
 .demo-card-hint button{flex-shrink:0;background:var(--purple);color:white;border:none;border-radius:8px;padding:8px 12px;font-size:12px;font-weight:600;cursor:pointer;}
-.voice-note{text-align:center;font-size:11px;color:var(--muted);margin-top:8px;}
+.voice-note{display:none;text-align:center;font-size:12px;color:var(--muted);margin-top:8px;}
+.mic-btn.active~.voice-note,.input-row:has(.mic-btn.active)+.voice-note{display:block;}
+.slow-note{font-size:13px;color:var(--muted);margin-top:4px;}
+:focus-visible{outline:2px solid var(--purple);outline-offset:2px;}
+button.choice-card{font-family:inherit;text-align:left;color:inherit;width:100%;}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;}}
 /* Modal */
 .modal-overlay{display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.5);z-index:1000;align-items:center;justify-content:center;}
 .modal-overlay.open{display:flex;}
@@ -199,14 +207,14 @@ if(EMBED){
     <p>Toronto's AI-powered pet service platform</p>
   </div>
   <div class="choice-grid">
-    <div class="choice-card" onclick="startAgent('buy-pet')">
+    <button type="button" class="choice-card" onclick="startAgent('buy-pet')">
       <div class="icon"><i class="ti ti-heart"></i></div>
       <div><div class="label">Buy a Pet</div><div class="sub">Find your perfect companion with AI guidance. Cats, dogs, and more.</div></div>
-    </div>
-    <div class="choice-card" onclick="startAgent('appointment')">
+    </button>
+    <button type="button" class="choice-card" onclick="startAgent('appointment')">
       <div class="icon"><i class="ti ti-calendar"></i></div>
       <div><div class="label">Appointments &amp; Support</div><div class="sub">Book a visit, ask about products, or get after-sales help — all in one chat.</div></div>
-    </div>
+    </button>
   </div>
   <div class="phone-contact">
     <div class="phone-contact-text">
@@ -223,15 +231,17 @@ if(EMBED){
     <button class="back-btn" onclick="goBack()"><i class="ti ti-arrow-left"></i> Back</button>
     <div class="status"><div class="dot"></div><span id="agent-label">AI Agent</span><button class="voice-diag-btn" onclick="runVoiceDiag()">Voice check</button><button class="lang-btn" data-lang-btn></button></div>
   </div>
-  <div class="chat-area" id="chat-area"></div>
-  <div id="quick-area" class="quick-btns"></div>
-  <div id="action-area"></div>
+  <div id="thread">
+    <div class="chat-area" id="chat-area" role="log" aria-live="polite"></div>
+    <div id="quick-area" class="quick-btns"></div>
+    <div id="action-area"></div>
+  </div>
   <div class="voice-status" id="voice-status"></div>
   <div id="voice-diag" class="voice-diag"></div>
   <div class="input-row">
-    <input id="user-input" type="text" placeholder="Type your message or use mic..." onkeydown="if(event.key==='Enter')sendMsg()"/>
+    <input id="user-input" type="text" placeholder="Type your message..." aria-label="Type your message..." maxlength="1000" autocomplete="off" enterkeyhint="send" onkeydown="if(event.key==='Enter')sendMsg()"/>
     <button class="mic-btn" id="mic-btn" onclick="toggleVoice()"><i class="ti ti-microphone"></i> <span id="mic-label">Voice</span></button>
-    <button class="send-btn" id="send-btn" onclick="sendMsg()"><i class="ti ti-send"></i></button>
+    <button class="send-btn" id="send-btn" aria-label="Send" onclick="sendMsg()"><i class="ti ti-send"></i></button>
   </div>
   <div class="voice-note">In voice mode, replies are read aloud by an AI-generated voice.</div>
 </div>
@@ -273,6 +283,26 @@ if(EMBED){
 let history=[], isLoading=false, currentFlow='', voiceModeActive=false, isSpeaking=false;
 let recognition=null, currentPetType='';
 let sessionId=null, currentStage='greeting';
+// Goes up whenever the customer starts or leaves a chat, so a late reply can't land in the wrong one
+let chatRun=0;
+
+// Call our server. Always resolves to its JSON, or throws an Error that is safe to show.
+async function api(path,body,seconds=20){
+  let res;
+  try{
+    res=await fetch(path,{...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(seconds*1000)});
+  }catch(e){
+    throw new Error(e.name==='TimeoutError'?'This is taking too long.':"We can't reach the server. Please check your connection.");
+  }
+  const data=await res.json().catch(()=>null);
+  if(!res.ok||!data)throw Object.assign(new Error(typeof data?.detail==='string'?data.detail:'The assistant is temporarily unavailable.'),{status:res.status});
+  return data;
+}
+// Keep the newest message in view; when a form is open, show its top instead
+function scrollThread(){
+  const th=document.getElementById('thread'),card=document.querySelector('#action-area .action-card');
+  th.scrollTop=card?th.scrollTop+card.getBoundingClientRect().top-th.getBoundingClientRect().top-64:th.scrollHeight;
+}
 
 // ── Cookie helpers ─────────────────────────────────────────────────────────────
 function setCookie(name,value,hours){
@@ -319,7 +349,7 @@ function prefill(map){
   });
 }
 // Escape a string for use inside '...' in an inline onclick="..." attribute
-function jsq(v){return String(v).replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/"/g,'&quot;').replace(/</g,'&lt;');}
+function jsq(v){return String(v).replace(/[\r\n\u2028\u2029]/g,' ').replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');}
 // Canadian postal code: letter-digit-letter digit-letter-digit, e.g. M5G 6H5.
 // D, F, I, O, Q, U are never used; W and Z never appear as the first letter.
 const CA_POSTAL_RE=/^[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTV-Z]\d[ABCEGHJ-NPRSTV-Z]\d$/;
@@ -570,7 +600,7 @@ async function addPetImage(breed,type){
   const area=document.getElementById('chat-area');
   const d=document.createElement('div');d.className='msg ai';
   d.innerHTML='<div class="avatar ai-av">AI</div><div class="pet-img-card"><img src="'+url+'" alt="'+breedLabel(breed)+'" onerror="this.parentElement.parentElement.remove()"/><div class="pet-img-label"><i class="ti ti-camera"></i> '+breedLabel(breed)+'</div></div>';
-  area.appendChild(d);area.scrollTop=area.scrollHeight;
+  area.appendChild(d);scrollThread();
 }
 function breedLabel(b){return LANG==='zh'&&BREED_ZH[b]?BREED_ZH[b][0]:b;}
 function detectBreedImages(text){
@@ -586,6 +616,7 @@ function detectBreedImages(text){
 
 // ── Core flow ──────────────────────────────────────────────────────────────────
 async function startAgent(flow){
+  const run=++chatRun;setBusy(false);pendingHost=null;pendingCheckout=null;
   currentFlow=flow;history=[];currentPetType='';pendingAddons=[];shownBreeds=new Set();
   currentStage='greeting';
   document.getElementById('landing').style.display='none';
@@ -598,43 +629,36 @@ async function startAgent(flow){
   const savedId=getCookie('hp_session_'+flow);
   if(savedId){
     try{
-      const check=await fetch('/session/'+savedId);
-      if(check.ok){
-        // Session still alive on server — restore it
-        sessionId=savedId;
-        const data=await check.json();
-        currentStage=data.stage||'greeting';
-        const prev=loadHistory(flow);
-        if(prev.length){
-          const starter='Welcome back! Would you like to pick up where we left off?';
-          sayFixed(starter);
-          showQuick(['Continue our conversation','Start a new conversation']);
-          return;
-        }
-        // Session alive but no saved chat (e.g. other tab) — just start fresh below
-      } else {
-        // Session expired or server restarted (404/500) — clear stale cookie and start fresh
-        deleteCookie('hp_session_'+flow);
+      const data=await api('/session/'+encodeURIComponent(savedId),null,8);
+      if(run!==chatRun)return;
+      sessionId=savedId;
+      currentStage=data.stage||'greeting';
+      if(loadHistory(flow).length){
+        sayFixed('Welcome back! Would you like to pick up where we left off?');
+        showQuick(['Continue our conversation','Start a new conversation']);
+        return;
       }
+      // Session alive but no saved chat (e.g. other tab) — just start fresh below
     }catch(e){
-      // Network error — clear cookie and start fresh
+      // Expired, server restarted or unreachable — start fresh
+      if(run!==chatRun)return;
       deleteCookie('hp_session_'+flow);
     }
   }
-  // No valid saved session — create a new one
-  sessionId=null;
+  // New chat: greet at once. The first message (or the line below) creates the session.
+  sessionId=null;clearHistory(flow);
+  sayFixed(FLOW_STARTERS[flow]);
+  if(FLOW_QUICK[flow])showQuick(FLOW_QUICK[flow]);
   try{
-    const res=await fetch('/session/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({flow})});
-    const data=await res.json();
+    const data=await api('/session/start',{flow},10);
+    if(run!==chatRun||sessionId)return;
     sessionId=data.session_id;
     currentStage=data.stage;
     setCookie('hp_session_'+flow, sessionId, 2);
-  }catch(e){console.warn('Session start failed, continuing without tracking.');}
-  const starter=FLOW_STARTERS[flow];
-  sayFixed(starter);
-  if(FLOW_QUICK[flow])showQuick(FLOW_QUICK[flow]);
+  }catch(e){console.warn('Session start failed, the first message will create one.');}
 }
 function goBack(){
+  chatRun++;setBusy(false);pendingHost=null;
   deleteCookie('hp_session_'+currentFlow);
   clearHistory(currentFlow);
   voiceModeActive=false;stopSpeaking();
@@ -676,7 +700,7 @@ function addAI(text){
   const area=document.getElementById('chat-area');
   const d=document.createElement('div');d.className='msg ai';
   d.innerHTML='<div class="avatar ai-av">AI</div><div class="bubble">'+fmt(text)+'</div>';
-  area.appendChild(d);area.scrollTop=area.scrollHeight;
+  area.appendChild(d);scrollThread();
   checkAction(text);
   const lower=text.toLowerCase();
   // Track pet type strictly - only update if ONLY that pet is mentioned
@@ -699,7 +723,7 @@ function addUser(text){
   const d=document.createElement('div');d.className='msg user';
   d.innerHTML='<div class="avatar u-av"><i class="ti ti-user" style="font-size:14px"></i></div><div class="bubble"></div>';
   d.querySelector('.bubble').textContent=text;
-  area.appendChild(d);area.scrollTop=area.scrollHeight;
+  area.appendChild(d);scrollThread();
   const l=text.toLowerCase();
   if(l==='cat'||l.includes('a cat')||l.startsWith('cat')||l.includes('kitten'))currentPetType='cat';
   else if(l==='dog'||l.includes('a dog')||l.startsWith('dog')||l.includes('puppy'))currentPetType='dog';
@@ -712,12 +736,13 @@ function showQuick(opts){
     b.onclick=()=>{area.innerHTML='';handle(o,t(o));};
     area.appendChild(b);
   });
+  scrollThread();
 }
 function showTyping(){
   const area=document.getElementById('chat-area');
   const d=document.createElement('div');d.className='msg ai';d.id='typing';
   d.innerHTML='<div class="avatar ai-av">AI</div><div class="bubble"><div class="typing"><span></span><span></span><span></span></div></div>';
-  area.appendChild(d);area.scrollTop=area.scrollHeight;
+  area.appendChild(d);scrollThread();
 }
 function removeTyping(){const t=document.getElementById('typing');if(t)t.remove();}
 
@@ -739,6 +764,11 @@ function showSafetyBanner(level){
   area.prepend(el);
 }
 
+function setBusy(on){
+  isLoading=on;
+  document.getElementById('send-btn').disabled=on;
+  if(!on)removeTyping();
+}
 // ── Chat send ──────────────────────────────────────────────────────────────────
 function sendMsg(){
   const inp=document.getElementById('user-input');
@@ -751,16 +781,17 @@ function sendMsg(){
 }
 // text is what we act on (always English for our buttons); shown is what the customer sees and the AI reads
 async function handle(text,shown=text){
+  if(isLoading)return;
   // Restored session: replay the saved chat so the AI keeps its context
   if(text==='Continue our conversation'){
     const prev=loadHistory(currentFlow);
     document.getElementById('chat-area').innerHTML='';
     history=[];
+    const area=document.getElementById('chat-area');
     prev.forEach(m=>{
-      const area=document.getElementById('chat-area');
       const d=document.createElement('div');d.className='msg '+(m.role==='user'?'user':'ai');
       d.innerHTML=m.role==='user'
-        ?'<div class="avatar u-av"><i class="ti ti-user" style="font-size:14px"></i></div><div class="bubble"></div>'
+        ?'<div class="bubble"></div>'
         :'<div class="avatar ai-av">AI</div><div class="bubble">'+fmt(m.content)+'</div>';
       if(m.role==='user')d.querySelector('.bubble').textContent=m.content;
       area.appendChild(d);history.push(m);
@@ -808,17 +839,20 @@ async function handle(text,shown=text){
   }
   addUser(shown);
   history.push({role:'user',content:shown});saveHistory();
-  isLoading=true;
-  document.getElementById('send-btn').disabled=true;
+  await askAI();
+}
+// Send the conversation so far and show the reply. Also used by "Try again".
+async function askAI(){
+  const run=chatRun;
+  setBusy(true);
   showTyping();
+  const slow=setTimeout(()=>{
+    const box=document.querySelector('#typing .bubble');
+    if(box)box.insertAdjacentHTML('beforeend','<div class="slow-note">'+tx('Still working on it...')+'</div>');
+  },8000);
   try{
-    const res=await fetch('/chat',{
-      method:'POST',
-      headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({messages:history,flow:currentFlow,session_id:sessionId,lang:LANG})
-    });
-    const data=await res.json();
-    if(data.error)throw new Error(data.error.message);
+    const data=await api('/chat',{messages:history.slice(-40),flow:currentFlow,session_id:sessionId,lang:LANG},60);
+    if(run!==chatRun)return;
     const reply=data.choices[0].message.content;
     // Store session_id returned by server (first message creates one)
     if(data.session_id){sessionId=data.session_id;setCookie('hp_session_'+currentFlow,sessionId,2);}
@@ -840,11 +874,20 @@ async function handle(text,shown=text){
       showQuick(['Yes, I have a question',"No thanks, I'm done"]);
     }
   }catch(err){
+    if(run!==chatRun)return;
+    console.error(err);
     removeTyping();
-    addAI(t('Something went wrong: {msg}. Please try again.',{msg:err.message}));
+    sayFixed(err.status===undefined&&!/server|long/.test(err.message)?'Sorry, something went wrong.':err.message);
+    const b=document.createElement('button');b.className='qbtn';setI18n(b,'Try again');
+    b.onclick=()=>{document.getElementById('quick-area').innerHTML='';if(!isLoading)askAI();};
+    document.getElementById('quick-area').replaceChildren(b);
+  }finally{
+    clearTimeout(slow);
+    if(run===chatRun){
+      setBusy(false);scrollThread();
+      if(pendingHost){const [flow,message]=pendingHost;pendingHost=null;openFromHost(flow,message);}
+    }
   }
-  isLoading=false;
-  document.getElementById('send-btn').disabled=false;
 }
 
 // ── Action dispatcher ──────────────────────────────────────────────────────────
@@ -904,7 +947,7 @@ function fmt2(n){return safeNum(n).toFixed(2);}
 function buildSummaryRows(itemName,itemPrice,addons,method,isPet,isGta){
   const ip=safeNum(itemPrice);
   const{tax,fee,total}=calcOrder(ip,addons,method,isPet,isGta);
-  let rows='<tr><td>'+itemName+'</td><td style="text-align:right">$'+fmt2(ip)+'</td></tr>';
+  let rows='<tr><td>'+escHtml(itemName)+'</td><td style="text-align:right">$'+fmt2(ip)+'</td></tr>';
   (addons||[]).forEach(a=>{rows+='<tr><td>'+nameHtml(a)+'</td><td style="text-align:right">$'+fmt2(a.price)+'</td></tr>';});
   rows+='<tr><td style="color:#6b6b6b">Tax (HST 13%)</td><td style="text-align:right">$'+fmt2(tax)+'</td></tr>';
   rows+='<tr><td style="color:#6b6b6b">Delivery Fee</td><td style="text-align:right">'+(fee===0?'FREE':'$'+fmt2(fee))+'</td></tr>';
@@ -1029,6 +1072,7 @@ function showAppointmentForm(){
       <button class="submit-btn" onclick="submitAppointment()"><i class="ti ti-check"></i> Confirm Appointment</button>
     </div>`;
   prefill({'ap-name':'name','ap-phone':'phone','ap-email':'email','ap-reason':'reason','ap-store':'preferred_store'});
+  scrollThread();
 }
 
 // Date/time pickers for delivery and pickup: today up to 14 days ahead, 30-minute slots,
@@ -1065,29 +1109,21 @@ function readDateTime(id,what){
   return date+' at '+time;
 }
 
-const ALL_SLOTS=['11:00 AM','11:30 AM','12:00 PM','12:30 PM','1:00 PM','1:30 PM','2:00 PM','2:30 PM','3:00 PM','3:30 PM','4:00 PM','4:30 PM','5:00 PM','5:30 PM','6:00 PM','6:30 PM','7:00 PM','7:30 PM'];
-
+let slotRequest=0;
 async function loadSlots(){
   const store=document.getElementById('ap-store')?.value;
   const date=document.getElementById('ap-date')?.value;
   const sel=document.getElementById('ap-time');
   if(!sel)return;
-  sel.innerHTML='<option value="">Loading slots...</option>';
+  const id=++slotRequest;   // only the latest choice may fill the list
   if(!store||!date){sel.innerHTML='<option value="">Select store and date first...</option>';return;}
-  // Check each slot against the server
-  const now=new Date();
-  const twoHoursLater=new Date(now.getTime()+2*3600000);
-  const available=[];
-  for(const slot of ALL_SLOTS){
-    try{
-      const res=await fetch('/check-slot',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({store,date,time:slot})});
-      const d=await res.json();
-      if(d.available&&d.enough_notice)available.push(slot);
-    }catch{available.push(slot);}// if check fails, show the slot
-  }
-  sel.innerHTML='<option value="">Select a time...</option>';
-  if(available.length===0){sel.innerHTML='<option value="">No slots available - please try another date</option>';return;}
-  available.forEach(s=>{const o=document.createElement('option');o.value=s;o.textContent=s;sel.appendChild(o);});
+  sel.innerHTML='<option value="">Loading slots...</option>';
+  let slots;
+  try{slots=(await api('/slots?store='+encodeURIComponent(store)+'&date='+encodeURIComponent(date),null,10)).slots;}
+  catch(e){if(id===slotRequest)sel.innerHTML='<option value="">Could not load times. Please choose the date again.</option>';return;}
+  if(id!==slotRequest)return;
+  sel.innerHTML=slots.length?'<option value="">Select a time...</option>':'<option value="">No slots available - please try another date</option>';
+  slots.forEach(s=>{const o=document.createElement('option');o.value=s;o.textContent=s;sel.appendChild(o);});
 }
 
 async function submitAppointment(){
@@ -1107,8 +1143,7 @@ async function submitAppointment(){
   rememberCustomer({name,phone,email});
   const btn=document.querySelector('#action-area .submit-btn');btn.disabled=true;btn.innerHTML='Booking...';
   try{
-    const res=await fetch('/appointment',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,phone,email,store,date,time,reason})});
-    const data=await res.json();
+    const data=await api('/appointment',{name,phone,email,store,date,time,reason},45);
     if(!data.success){
       errEl.style.display='flex';errMsg.textContent=t(data.error||'Booking failed.');
       btn.disabled=false;btn.innerHTML='<i class="ti ti-check"></i> Confirm Appointment';
@@ -1123,7 +1158,7 @@ async function submitAppointment(){
     speak(t('Your appointment is confirmed! We look forward to seeing you at Happy Paws!'));
     successFollowup='Your appointment is all set! Do you have any other questions, or is there anything else I can help you with?';
   }catch(err){
-    errEl.style.display='flex';errMsg.textContent='Something went wrong. Please try again.';
+    errEl.style.display='flex';errMsg.textContent=t(err.message);
     btn.disabled=false;btn.innerHTML='<i class="ti ti-check"></i> Confirm Appointment';
   }
 }
@@ -1140,7 +1175,7 @@ function showCheckout(item,itemPrice,method){
       <h3><i class="ti ti-credit-card"></i> Complete Your Purchase</h3>
       <div class="mock-badge"><i class="ti ti-info-circle"></i> Demo mode - no real payment charged</div>
       <div class="order-summary-box" id="summary-box">
-        <div class="item-name">${item} - <span>${isPickup?'In-store Pickup':'Home Delivery'}</span></div>
+        <div class="item-name">${escHtml(item)} - <span>${isPickup?'In-store Pickup':'Home Delivery'}</span></div>
         <table width="100%" style="font-size:13px">${buildSummaryRows(item,itemPrice,[],method,isPet,true)}</table>
       </div>
       ${addonHtml}
@@ -1170,6 +1205,7 @@ function showCheckout(item,itemPrice,method){
     </div>`;
   prefill({'co-name':'name','co-phone':'phone','co-email':'email','co-addr':'address','co-city':'city','co-zip':'postal_code'});
   initSquare();
+  scrollThread();
   if(isPet)loadStarterFood(item,itemPrice,method,isPet);
 }
 
@@ -1200,7 +1236,7 @@ function updateSummary(item,itemPrice,method,isPet){
   const box=document.getElementById('summary-box');
   if(!box)return;
   const isPickup=method==='pickup';
-  box.innerHTML='<div class="item-name">'+item+' - <span>'+(isPickup?'In-store Pickup':'Home Delivery')+'</span></div><table width="100%" style="font-size:13px">'+buildSummaryRows(item,ip,addons,method,isPet,isGta)+'</table>';
+  box.innerHTML='<div class="item-name">'+escHtml(item)+' - <span>'+(isPickup?'In-store Pickup':'Home Delivery')+'</span></div><table width="100%" style="font-size:13px">'+buildSummaryRows(item,ip,addons,method,isPet,isGta)+'</table>';
 }
 
 async function submitOrder(item,itemPrice,method,isPet){
@@ -1236,9 +1272,7 @@ async function submitOrder(item,itemPrice,method,isPet){
   try{sourceId=await getSquareToken();}catch(err){alert(t(err.message));resetBtn();return;}
   btn.innerHTML='<i class="ti ti-loader"></i> Processing payment...';
   try{
-    const res=await fetch('/order',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({kind:'pet',name,phone,email,item,item_price:ip,addons:addons.map(a=>({sku:a.sku})),method,address,pickup_store:pickupStore,pickup_time:pickupTime,delivery_time:deliveryTime,source_id:sourceId,is_gta:isGta})});
-    const data=await res.json();
+    const data=await api('/order',{kind:'pet',name,phone,email,item,item_price:ip,addons:addons.map(a=>({sku:a.sku})),method,address,pickup_store:pickupStore,pickup_time:pickupTime,delivery_time:deliveryTime,source_id:sourceId,is_gta:isGta},60);
     if(!data.success){alert(t(data.error||'Payment failed. Please try again.'));resetBtn();return;}
     document.getElementById('action-area').innerHTML='';
     const sub=method==='pickup'
@@ -1258,13 +1292,15 @@ const STORE_ADDR={'Happy Paws Downtown':'123 King Street West, Toronto','Happy P
 function escHtml(v){return String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
 
 async function showProductCheckout(itemsSpec,method){
+  const run=chatRun;
   const isPickup=method==='pickup';
   const area=document.getElementById('action-area');
   area.innerHTML='<div class="action-card"><div class="sq-loading">Checking prices and stock...</div></div>';
   let q;
   try{
-    q=await (await fetch('/quote',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items:itemsSpec,method})})).json();
+    q=await api('/quote',{items:itemsSpec,method});
   }catch(e){q={success:false,error:'Could not load prices. Please try again.'};}
+  if(run!==chatRun)return;
   if(!q.success){
     area.innerHTML='<div class="action-card"><div class="error-badge" style="display:flex"><i class="ti ti-alert-circle"></i> <span>'+escHtml(t(q.error))+'</span></div></div>';
     return;
@@ -1317,6 +1353,7 @@ async function showProductCheckout(itemsSpec,method){
   }
   prefill({'pd-name':'name','pd-phone':'phone','pd-email':'email','pd-addr':'address','pd-city':'city','pd-zip':'postal_code','pd-store':'preferred_store'});
   if(able.length)initSquare();
+  scrollThread();
 }
 
 async function submitProductOrder(){
@@ -1349,9 +1386,7 @@ async function submitProductOrder(){
   try{sourceId=await getSquareToken();}catch(err){alert(t(err.message));resetBtn();return;}
   btn.innerHTML='<i class="ti ti-loader"></i> Processing payment...';
   try{
-    const res=await fetch('/order',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({kind:'product',name,phone,email,items:q.items,method,address,pickup_store:pickupStore,pickup_time:pickupTime,source_id:sourceId})});
-    const data=await res.json();
+    const data=await api('/order',{kind:'product',name,phone,email,items:q.items,method,address,pickup_store:pickupStore,pickup_time:pickupTime,source_id:sourceId},60);
     if(!data.success){alert(t(data.error||'Payment failed. Please try again.'));resetBtn();return;}
     document.getElementById('action-area').innerHTML='';
     const sub=isPickup
@@ -1375,6 +1410,7 @@ function showLeadForm(){
       <button class="submit-btn" onclick="submitLead()"><i class="ti ti-send"></i> Submit - we will follow up within 24h</button>
     </div>`;
   prefill({'ln':'name','lp':'phone','le':'email'});
+  scrollThread();
 }
 async function submitLead(){
   const rawName=document.getElementById('ln').value.trim();
@@ -1385,9 +1421,9 @@ async function submitLead(){
   rememberCustomer({name:rawName,phone,email});
   const name=rawName;
   try{
-    await fetch('/contact',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({name,phone,email,inquiry:'[Lead from '+(FLOW_LABELS[currentFlow]||currentFlow)+' chat] '+(notes||'Please follow up.')})});
-  }catch(e){alert(t('Something went wrong. Please try again.'));return;}
+    const data=await api('/contact',{name,phone,email,inquiry:'[Lead from '+(FLOW_LABELS[currentFlow]||currentFlow)+' chat] '+(notes||'Please follow up.')},45);
+    if(!data.success){alert(t(data.error));return;}
+  }catch(e){alert(t(e.message));return;}
   document.getElementById('action-area').innerHTML='';
   sayFixed('Thank you, {name}! Your details are saved and our team will reach out within 24 hours. Is there anything else I can help you with?',{name});
   showQuick(['Yes, I have another question',"No, that's all - thank you!"]);
@@ -1408,11 +1444,12 @@ async function submitContact(){
   rememberCustomer({name,phone,email});
   const btn=document.querySelector('#contact-modal .submit-btn');btn.disabled=true;btn.innerHTML='Sending...';
   try{
-    await fetch('/contact',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,phone,email,inquiry})});
+    const data=await api('/contact',{name,phone,email,inquiry},45);
+    if(!data.success)throw new Error(data.error);
     closeContactModal();
     sayFixed('Thank you, {name}! Your inquiry has been received and a human agent will contact you at {email} as soon as possible. Is there anything else I can help you with?',{name,email});
     showQuick(['Yes, I have a question',"No, that's all - thanks!"]);
-  }catch(err){alert(t('Something went wrong. Please try again.'));}
+  }catch(err){alert(t(err.message));}
   btn.disabled=false;btn.innerHTML='<i class="ti ti-send"></i> Submit Inquiry';
 }
 
@@ -1430,10 +1467,12 @@ function showSuccess(title,msg,refId,email,sub,sent){
 }
 initCookieBanner();
 
+let pendingHost=null;
 // ── Embedded widget ────────────────────────────────────────────────────────────
 // The host page (widget.js) can open a flow with a first message.
 async function openFromHost(flow,message){
-  if(isLoading||!FLOW_LABELS[flow])return;
+  if(!FLOW_LABELS[flow])return;
+  if(isLoading&&currentFlow===flow){pendingHost=[flow,message];return;}   // ask it after the current reply
   const chatting=document.getElementById('agent-view').style.display==='block';
   if(!chatting||currentFlow!==flow){
     if(chatting&&voiceModeActive)toggleVoice();
@@ -1447,9 +1486,8 @@ async function openFromHost(flow,message){
   }
 }
 if(EMBED){
-  // The chat area shrinks when a form opens; keep the newest message in view
-  const chatArea=document.getElementById('chat-area');
-  new ResizeObserver(()=>{chatArea.scrollTop=chatArea.scrollHeight;}).observe(chatArea);
+  // The thread shrinks when the phone keyboard opens; keep the newest message in view
+  new ResizeObserver(()=>{if(!document.querySelector('#action-area .action-card'))scrollThread();}).observe(document.getElementById('thread'));
   fetch('/widget-config').then(r=>r.json()).then(c=>{document.getElementById('powered-brand').textContent='Powered by '+c.brand+' · ';}).catch(()=>{});
   window.addEventListener('message',e=>{
     if(e.source!==window.parent||!e.data)return;

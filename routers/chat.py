@@ -14,8 +14,10 @@ Flow:
 5. Update session state
 6. Return reply + session metadata + known customer info (for form pre-fill)
 """
-from fastapi import APIRouter, Request, HTTPException
-from agents import get_prompt
+import asyncio
+
+from fastapi import APIRouter, Depends, Request, HTTPException
+from agents import REGISTRY, get_prompt
 from agents.language import is_chinese, language_rules
 from services.extract_service import extract_facts
 from services.ai_service import chat as ai_chat, chat_with_tools
@@ -23,6 +25,7 @@ from services import agent_tools
 from services import session_service as sess
 from services import safety_service as safety
 from services import inventory_service as inv
+from services.guard import json_body, rate_limit
 import re
 
 router = APIRouter()
@@ -89,12 +92,29 @@ def _guard_product_order(session_id: str, reply: str, zh: bool = False) -> str:
     return reply
 
 
-@router.post("/chat")
+# Longest the customer waits for the AI (the page itself gives up after 60 seconds)
+REPLY_TIMEOUT = 40
+MAX_MESSAGES = 40
+
+
+def _clean_messages(raw) -> list:
+    """Keep only plain customer/assistant text, so nobody can send their own system instructions."""
+    out = []
+    for m in (raw if isinstance(raw, list) else [])[-MAX_MESSAGES:]:
+        if isinstance(m, dict) and m.get("role") in ("user", "assistant") and isinstance(m.get("content"), str):
+            out.append({"role": m["role"], "content": m["content"][:2000 if m["role"] == "user" else 4000]})
+    return out
+
+
+@router.post("/chat", dependencies=[Depends(rate_limit("chat", 20, 60, total_per_hour=600))])
 async def chat(request: Request):
-    body       = await request.json()
-    messages   = body.get("messages", [])
-    flow       = body.get("flow", "buy-pet")
-    session_id = body.get("session_id", "")
+    body       = await json_body(request)
+    messages   = _clean_messages(body.get("messages"))
+    if not messages or messages[-1]["role"] != "user":
+        raise HTTPException(status_code=400, detail="Please type a message.")
+    flow       = str(body.get("flow"))
+    flow       = flow if flow in REGISTRY else "buy-pet"
+    session_id = str(body.get("session_id") or "")
     user_text  = messages[-1]["content"] if messages else ""
     zh         = is_chinese(body.get("lang", "en"), user_text)
 
@@ -179,15 +199,19 @@ async def chat(request: Request):
 
     try:
         if flow == "buy-pet":
-            reply = await ai_chat(full_prompt, messages)
+            reply = await asyncio.wait_for(ai_chat(full_prompt, messages), REPLY_TIMEOUT)
         else:
             # general agent can look up live products, prices and per-store stock
             handlers = agent_tools.make_handlers(
                 lambda sku, label: sess.record_seen_product(session_id, sku, label))
-            reply = await chat_with_tools(full_prompt, messages, agent_tools.TOOLS, handlers)
+            reply = await asyncio.wait_for(
+                chat_with_tools(full_prompt, messages, agent_tools.TOOLS, handlers), REPLY_TIMEOUT)
             reply = _guard_product_order(session_id, reply, zh)
     except RuntimeError as exc:
         raise HTTPException(status_code=502, detail=str(exc))
+    except asyncio.TimeoutError:
+        print("[ai] reply timed out")
+        raise HTTPException(status_code=504, detail="The assistant took too long to reply.")
 
     # ── 5. Update session state (stage changes from action tags) ──────────────
     sess.extract_state_from_reply(session_id, user_text, reply)

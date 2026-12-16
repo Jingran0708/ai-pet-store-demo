@@ -6,9 +6,10 @@ pet info, product/quantity, intake answers) so that:
   - the AI never re-asks something the customer already said
   - checkout / appointment / contact forms can be pre-filled
 
-Runs as a small JSON-mode OpenAI call in parallel with the main reply,
-so it adds no latency. Regex fallbacks cover email and phone.
+Runs as a small JSON-mode OpenAI call before the main reply, so it has a short
+time limit. Regex fallbacks cover email and phone.
 """
+import asyncio
 import json
 import re
 from services.ai_service import chat as ai_chat
@@ -112,10 +113,11 @@ async def extract_facts(messages: list) -> dict:
         for m in recent
     )
     try:
-        raw = await ai_chat(_PROMPT, [{"role": "user", "content": transcript}], json_mode=True)
+        raw = await asyncio.wait_for(
+            ai_chat(_PROMPT, [{"role": "user", "content": transcript}], json_mode=True, attempts=1), 8)
         data = json.loads(raw)
     except Exception as exc:  # extraction is best-effort; never break the chat
-        print(f"[extract] failed: {exc}")
+        print(f"[extract] failed: {type(exc).__name__} {exc}")
         return facts
 
     for key, value in data.items():

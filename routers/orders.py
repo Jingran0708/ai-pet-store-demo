@@ -10,11 +10,13 @@ Order of operations: validate + price -> reserve stock -> charge -> (release sto
 """
 from typing import List, Optional
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
+from fastapi.concurrency import run_in_threadpool
 from data.loader import cat_breeds, dog_breeds, get_store_phone
 from services import inventory_service as inv
 from services.pricing_service import calculate_order, make_order_id
 from services.email_service import send_order_confirmation
+from services.guard import field, json_body, rate_limit, valid_email
 from services.payment_service import create_payment
 from config import SQUARE_ENABLED, SQUARE_APPLICATION_ID, SQUARE_LOCATION_ID, SQUARE_ENVIRONMENT
 
@@ -62,19 +64,15 @@ def _pick_store(items: List[dict], method: str, pickup_store: str) -> (Optional[
     return able[0], ""
 
 
-@router.post("/order")
+@router.post("/order", dependencies=[Depends(rate_limit("order", 8, 600))])
 async def place_order(request: Request):
-    body = await request.json()
+    body = await json_body(request)
 
     kind          = body.get("kind", "product")       # "product" | "pet"
-    name          = body.get("name", "").strip()
-    phone         = body.get("phone", "").strip()
-    email         = body.get("email", "").strip()
+    name, phone, email = (field(body, k) for k in ("name", "phone", "email"))
     method        = body.get("method", "delivery")
-    address       = body.get("address", "")
-    pickup_store  = body.get("pickup_store", "")
-    pickup_time   = body.get("pickup_time", "")
-    delivery_time = body.get("delivery_time", "")
+    address, pickup_store, pickup_time, delivery_time = (
+        field(body, k, 300) for k in ("address", "pickup_store", "pickup_time", "delivery_time"))
     source_id     = body.get("source_id", "")
     is_gta        = bool(body.get("is_gta", True))
 
@@ -82,10 +80,12 @@ async def place_order(request: Request):
         return _fail("Please choose delivery or pickup.")
     if not (name and phone and email):
         return _fail("Please fill in your name, phone and email.")
+    if not valid_email(email):
+        return _fail("Please enter a valid email address.")
 
     # ── 1. Price on the server ────────────────────────────────────────────────
     if kind == "pet":
-        description = body.get("item", "")
+        description = field(body, "item", 300)
         breed = _find_breed(description)
         try:
             pet_price = float(body.get("item_price", 0))
@@ -143,8 +143,9 @@ async def place_order(request: Request):
         payment_id = payment["payment_id"]
 
     # ── 4. Confirm ────────────────────────────────────────────────────────────
-    email_status = send_order_confirmation(
-        name=name, email=email, order_id=order_id,
+    email_status = await run_in_threadpool(
+        send_order_confirmation,
+        name=name, email=email, phone=phone, order_id=order_id,
         item=item_label, item_price=item_price, addons=extra_lines,
         tax=pricing["tax"], delivery_fee=pricing["delivery_fee"], total=pricing["total"],
         card_last4=card_last4, method=method,

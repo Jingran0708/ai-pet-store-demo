@@ -8,6 +8,7 @@ On any error the frontend falls back to the browser's built-in voice.
 from fastapi import APIRouter, HTTPException, Request, Response
 from config import TTS_MAX_CHARS
 from services import tts_service
+from services.guard import json_body
 from services.session_service import get_session
 
 router = APIRouter()
@@ -15,7 +16,7 @@ router = APIRouter()
 
 @router.post("/tts")
 async def tts(request: Request):
-    body = await request.json()
+    body = await json_body(request)
     text = str(body.get("text") or "").strip()
     state = get_session(str(body.get("session_id") or ""))
 

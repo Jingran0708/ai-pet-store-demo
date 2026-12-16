@@ -20,12 +20,12 @@
   const color = /^#[0-9a-f]{6}$/i.test(script.dataset.color || '') ? script.dataset.color : '#534AB7';
 
   const TEXT = {
-    en: { launch: 'Chat with us', close: 'Close chat' },
-    zh: { launch: '在线咨询', close: '关闭聊天' },
+    en: { launch: 'Chat with us', close: 'Close chat', loading: 'Starting chat...', slow: 'Waking up the assistant. This can take up to a minute.', failed: "The chat couldn't load.", retry: 'Try again' },
+    zh: { launch: '在线咨询', close: '关闭聊天', loading: '正在打开聊天...', slow: '正在唤醒智能助手，最多需要一分钟。', failed: '聊天没有加载成功。', retry: '重试' },
   };
   let lang = (script.dataset.lang || document.documentElement.lang || '').toLowerCase().startsWith('zh') ? 'zh' : 'en';
 
-  let iframe = null, ready = false, queued = null, isOpen = false;
+  let iframe = null, ready = false, queued = null, isOpen = false, status = 'loading', timers = [];
 
   // Shadow DOM keeps the host website's CSS and ours from affecting each other
   const host = document.createElement('div');
@@ -46,7 +46,12 @@
       .close{background:transparent;color:#fff;width:40px;height:40px;border-radius:10px;display:grid;place-items:center}
       .close:hover{background:rgba(255,255,255,.18)}
       .close:focus-visible{outline-color:#fff;outline-offset:-3px}
-      .frame{flex:1;min-height:0}
+      .frame{flex:1;min-height:0;position:relative}
+      .cover{position:absolute;inset:0;background:#f7f6f2;color:#444;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:32px;text-align:center;font-size:15px;line-height:1.5}
+      .cover[hidden],.cover [hidden]{display:none}
+      .spin{width:32px;height:32px;border-radius:50%;border:3px solid rgba(0,0,0,.12);border-top-color:${color};animation:spin 1s linear infinite}
+      @keyframes spin{to{transform:rotate(360deg)}}
+      .retry{background:${color};color:#fff;border-radius:10px;padding:12px 22px;font-size:15px;font-weight:600}
       iframe{width:100%;height:100%;border:0;display:block}
       @media(max-width:480px){.panel{inset:0;width:100%;height:100%;border-radius:0}}
     </style>
@@ -59,12 +64,16 @@
         <div class="bar"><span></span>
           <button class="close" aria-label="Close chat"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
         </div>
-        <div class="frame"></div>
+        <div class="frame">
+          <div class="cover" role="status"><div class="spin"></div><div class="note"></div><button class="retry" hidden></button></div>
+        </div>
       </div>
     </div>`;
   const wrap = root.querySelector('.wrap');
   const launch = root.querySelector('.launch');
   const closeBtn = root.querySelector('.close');
+  const cover = root.querySelector('.cover');
+  const retry = root.querySelector('.retry');
   root.querySelector('.bar span').textContent = title;
   root.querySelector('.panel').setAttribute('aria-label', title);
 
@@ -72,8 +81,30 @@
     lang = value === 'zh' ? 'zh' : 'en';
     launch.querySelector('span').textContent = TEXT[lang].launch;
     closeBtn.setAttribute('aria-label', TEXT[lang].close);
+    showStatus(status);
     if (ready) post({ type: 'petchat:lang', lang: lang });
   }
+
+  // What the visitor sees until the chat page says it is ready
+  function showStatus(value) {
+    status = value;
+    cover.hidden = ready;
+    root.querySelector('.note').textContent = TEXT[lang][status];
+    root.querySelector('.spin').hidden = status === 'failed';
+    retry.hidden = status !== 'failed';
+    retry.textContent = TEXT[lang].retry;
+  }
+
+  function load() {
+    timers.forEach(clearTimeout);
+    showStatus('loading');
+    iframe.src = origin + '/widget?color=' + encodeURIComponent(color) + '&lang=' + lang;
+    timers = [
+      setTimeout(function () { showStatus('slow'); }, 6000),
+      setTimeout(function () { showStatus('failed'); }, 75000),
+    ];
+  }
+  retry.addEventListener('click', load);
   setLang(lang);
 
   function post(msg) { iframe.contentWindow.postMessage(msg, origin); }
@@ -83,8 +114,8 @@
       iframe = document.createElement('iframe');
       iframe.title = title;
       iframe.allow = 'microphone; autoplay; payment';
-      iframe.src = origin + '/widget?color=' + encodeURIComponent(color) + '&lang=' + lang;
-      root.querySelector('.frame').appendChild(iframe);
+      load();
+      root.querySelector('.frame').prepend(iframe);
     }
     isOpen = true;
     wrap.classList.add('open');
@@ -107,6 +138,7 @@
     if (!iframe || e.source !== iframe.contentWindow || e.origin !== origin) return;
     if (e.data && e.data.type === 'petchat:ready') {
       ready = true;
+      timers.forEach(clearTimeout);
       setLang(lang);                    // in case it changed while loading
       if (queued) { post(queued); queued = null; }
     }
