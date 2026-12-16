@@ -7,6 +7,9 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+# Product brand, shown as "Powered by ..." in the chat widget
+BRAND_NAME:         str   = "WagReply"
+
 # API keys
 OPENAI_API_KEY:     str   = os.getenv("OPENAI_API_KEY", "").strip()
 OPENAI_MODEL:       str   = "gpt-4o-mini"
@@ -23,6 +26,13 @@ TTS_MAX_PER_HOUR:    int = 300
 
 # Email (sent via Resend; RESEND_API_KEY is read in services/email_service.py)
 STORE_EMAIL:        str = os.getenv("STORE_EMAIL", "").strip()
+# Sender address. Resend's default test address only delivers to the Resend account
+# owner; to email anyone else, verify a domain in Resend and set EMAIL_FROM, e.g.
+#   Happy Paws Pet Store <hello@yourdomain.com>
+EMAIL_FROM:         str = os.getenv("EMAIL_FROM", "").strip() or "Happy Paws Pet Store <onboarding@resend.dev>"
+# Visitors can type any address, so cap emails to stop the demo being used to spam people
+EMAIL_MAX_PER_ADDRESS_HOUR: int = 5
+EMAIL_MAX_PER_DAY:          int = 45   # each also sends a store copy; Resend's free plan allows 100 a day
 
 # Square payments (sandbox or production)
 SQUARE_ACCESS_TOKEN:   str = os.getenv("SQUARE_ACCESS_TOKEN", "").strip()

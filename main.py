@@ -18,6 +18,7 @@ from routers.sessions     import router as sessions_router
 from routers.phone        import router as phone_router
 from routers.inventory    import router as inventory_router
 from routers.tts          import router as tts_router
+from routers.widget       import router as widget_router
 
 app = FastAPI(title="Happy Paws AI Support Platform", version="2.0")
 
@@ -37,6 +38,7 @@ app.include_router(sessions_router)
 app.include_router(phone_router)
 app.include_router(inventory_router)
 app.include_router(tts_router)
+app.include_router(widget_router)
 
 # ── Serve frontend ─────────────────────────────────────────────────────────────
 app.mount("/static", StaticFiles(directory="static"), name="static")

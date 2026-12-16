@@ -9,13 +9,15 @@ import urllib.error
 import json
 import ssl
 import certifi
-from config import STORE_EMAIL
+from html import escape
+import time
+from collections import deque
+from config import EMAIL_FROM, EMAIL_MAX_PER_ADDRESS_HOUR, EMAIL_MAX_PER_DAY, STORE_EMAIL
 
 # Use certifi's CA bundle so HTTPS works on macOS python.org builds too
 _SSL_CTX = ssl.create_default_context(cafile=certifi.where())
 
 RESEND_API_KEY = os.getenv("RESEND_API_KEY", "").strip()
-SENDER = "Happy Paws Pet Store <onboarding@resend.dev>"
 
 BRAND_PURPLE = "#534AB7"
 BRAND_LIGHT  = "#EEEDFE"
@@ -32,14 +34,31 @@ def _base_layout(header_title: str, header_sub: str, body_html: str) -> str:
       <div style="background:{BRAND_BG};padding:32px;border-radius:0 0 12px 12px">
         {body_html}
         <p style="font-size:14px">With love,<br><strong>The Happy Paws Team</strong></p>
+        <p style="font-size:12px;color:#6b6b6b;margin-top:20px">Happy Paws is a fictional store used in a product demo. You got this email because someone entered this address there.</p>
       </div>
     </div>"""
+
+
+_recent: deque = deque()   # (time, address) of customer emails in the last day
+
+
+def _within_limits(address: str) -> bool:
+    """Count this customer email, or return False if a cap is reached."""
+    now = time.time()
+    while _recent and now - _recent[0][0] > 86400:
+        _recent.popleft()
+    address = address.strip().lower()
+    last_hour = sum(1 for t, a in _recent if a == address and now - t < 3600)
+    if len(_recent) >= EMAIL_MAX_PER_DAY or last_hour >= EMAIL_MAX_PER_ADDRESS_HOUR:
+        return False
+    _recent.append((now, address))
+    return True
 
 
 def _send_one(recipient: str, subject: str, html_body: str) -> str:
     """Send one email via Resend. Returns '' on success, or an error message."""
     payload = json.dumps({
-        "from": SENDER,
+        "from": EMAIL_FROM,
         "to": [recipient],
         "subject": subject,
         "html": html_body,
@@ -69,25 +88,29 @@ def send(to_addr: str, subject: str, html_body: str) -> str:
     """
     Send an HTML email to the customer and the store, independently:
     one failing does not stop the other.
-    Returns 'sent', 'partial: <errors>' or 'failed: <errors>'.
+    Returns 'sent', 'customer_failed', 'store_failed' or 'failed'.
+    Error details go to the server log only: this status is shown to website visitors.
     """
+    if to_addr and to_addr != STORE_EMAIL and not _within_limits(to_addr):
+        print("[email] limit reached, nothing sent")
+        return "failed"
     recipients = [r for r in dict.fromkeys([to_addr, STORE_EMAIL]) if r]
     if not recipients:
-        return "failed: no recipients"
+        return "failed"
 
-    errors = []
+    failed = []
     for recipient in recipients:
         err = _send_one(recipient, subject, html_body)
         if err:
             label = "store" if recipient == STORE_EMAIL else "customer"
             print(f"[email] send to {label} failed: {err}")
-            errors.append(f"{label}: {err}")
+            failed.append(label)
 
-    if not errors:
+    if not failed:
         return "sent"
-    if len(errors) < len(recipients):
-        return "partial: " + "; ".join(errors)
-    return "failed: " + "; ".join(errors)
+    if len(failed) < len(recipients):
+        return f"{failed[0]}_failed"
+    return "failed"
 
 
 def send_appointment_confirmation(
@@ -95,6 +118,8 @@ def send_appointment_confirmation(
     appt_id: str, store: str, store_phone: str,
     date: str, time: str, reason: str,
 ) -> str:
+    # Escape visitor input so nobody can inject links or HTML into our emails
+    name, phone, store, date, time, reason = (escape(str(v)) for v in (name, phone, store, date, time, reason))
     body = f"""
     <p>Hi <strong>{name}</strong>, your appointment is confirmed!</p>
     <div style="background:white;border-radius:10px;padding:20px;margin:20px 0;border:1px solid #e0dff8">
@@ -120,8 +145,10 @@ def send_order_confirmation(
     card_last4: str, method: str,
     address: str = "", pickup_store: str = "", pickup_time: str = "",
     delivery_time: str = "", delivery_from_store: str = "", store_phone: str = "",
-    is_pet: bool = False,
+    is_pet: bool = False, simulated_payment: bool = False,
 ) -> str:
+    name, item, address, pickup_store, pickup_time, delivery_time = (
+        escape(str(v)) for v in (name, item, address, pickup_store, pickup_time, delivery_time))
     addons_rows = "".join(
         f"<tr><td style='color:#6b6b6b;padding:4px 0'>{a.get('name','')}</td>"
         f"<td style='text-align:right'>${a.get('price','')}</td></tr>"
@@ -148,8 +175,14 @@ def send_order_confirmation(
             f"For questions, contact the store at <strong>{store_phone}</strong>.</div>"
         )
 
+    payment_note = (
+        "<p style='background:#fff3cd;color:#856404;border-radius:8px;padding:12px;font-size:13px'>"
+        "This is a demo order. The payment was simulated and no money was charged.</p>"
+        if simulated_payment else "")
+
     body = f"""
     <p>Hi <strong>{name}</strong>, thank you for your order!</p>
+    {payment_note}
     {pet_note}
     <div style="background:white;border-radius:10px;padding:20px;margin:20px 0;border:1px solid #e0dff8">
       <table style="width:100%;font-size:14px">
@@ -169,6 +202,8 @@ def send_order_confirmation(
 
 
 def send_inquiry_notification(name: str, email: str, phone: str, inquiry: str) -> str:
+    to_addr = email
+    name, email, phone, inquiry = (escape(str(v)) for v in (name, email, phone, inquiry))
     body = f"""
     <h2 style="color:{BRAND_PURPLE}">New Customer Inquiry</h2>
     <table style="font-size:14px;width:100%">
@@ -177,4 +212,4 @@ def send_inquiry_notification(name: str, email: str, phone: str, inquiry: str) -
       <tr><td style="color:#6b6b6b;padding:6px 0">Phone</td><td>{phone}</td></tr>
       <tr><td style="color:#6b6b6b;padding:6px 0;vertical-align:top">Inquiry</td><td>{inquiry}</td></tr>
     </table>"""
-    return send(email, "We received your inquiry - Happy Paws", body)
+    return send(to_addr, "We received your inquiry - Happy Paws", body)

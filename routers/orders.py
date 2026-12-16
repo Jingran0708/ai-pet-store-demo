@@ -125,7 +125,7 @@ async def place_order(request: Request):
 
     # ── 3. Charge ─────────────────────────────────────────────────────────────
     order_id   = make_order_id(email, item_label)
-    card_last4 = "****"
+    card_last4 = "1111"   # simulated payment: the page only accepts the demo card
     payment_id = ""
     if SQUARE_ENABLED:
         if not source_id:
@@ -150,6 +150,7 @@ async def place_order(request: Request):
         address=address, pickup_store=store if method == "pickup" else "",
         pickup_time=pickup_time, delivery_time=delivery_time, delivery_from_store=store,
         store_phone=get_store_phone(store), is_pet=(kind == "pet"),
+        simulated_payment=not (SQUARE_ENABLED and SQUARE_ENVIRONMENT == "production"),
     )
 
     return {

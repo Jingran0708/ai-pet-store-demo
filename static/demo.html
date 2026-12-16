@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Happy Paws Toronto</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700&family=Nunito+Sans:wght@400;600;700&display=swap">
+<style>
+:root{--green:#2F6B4F;--green-dark:#1F4B37;--mint:#E4F0E9;--sun:#F6C445;--ink:#1D2B24;--muted:#55645C;--line:#D5E0D9}
+*{box-sizing:border-box;margin:0}
+body{font-family:'Nunito Sans',system-ui,sans-serif;color:var(--ink);background:#fff;line-height:1.55}
+h1,h2,h3,.logo{font-family:'Baloo 2','Nunito Sans',sans-serif;line-height:1.1}
+h1{font-size:clamp(2.5rem,6vw,4.25rem);font-weight:700;letter-spacing:-.02em;text-wrap:balance}
+h2{font-size:clamp(1.7rem,3.5vw,2.25rem);margin-bottom:24px}
+h3{font-size:1.25rem}
+.wrap{max-width:1120px;margin:0 auto;padding:0 24px}
+.note{background:var(--ink);color:#fff;font-size:.875rem;text-align:center;padding:8px 24px}
+header .wrap{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-top:18px;padding-bottom:18px}
+.logo{font-size:1.5rem;font-weight:700;color:var(--green)}
+nav{display:flex;gap:24px}
+nav a{color:var(--ink);text-decoration:none;font-weight:600}
+nav a:hover{color:var(--green);text-decoration:underline}
+button,.btn{font:inherit;font-weight:700;border-radius:999px;border:2px solid var(--green);padding:11px 22px;cursor:pointer;background:var(--green);color:#fff}
+button:hover{background:var(--green-dark);border-color:var(--green-dark)}
+button.line{background:transparent;color:var(--green)}
+button.line:hover{background:var(--mint);border-color:var(--green)}
+:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+.hero{background:var(--mint);overflow:hidden}
+.hero .wrap{display:grid;grid-template-columns:1.1fr 1fr;align-items:end;gap:32px}
+.hero-text{padding:72px 0}
+.hero-text p{font-size:1.125rem;color:var(--muted);max-width:44ch;margin:18px 0 28px}
+.actions{display:flex;flex-wrap:wrap;gap:12px}
+.hero svg{width:100%;height:auto;display:block}
+section{padding:72px 0}
+.pets{display:grid;grid-template-columns:repeat(4,1fr);gap:24px}
+.pet{display:flex;flex-direction:column}
+.photo{aspect-ratio:4/5;border-radius:20px;background:var(--mint);overflow:hidden;margin-bottom:14px}
+.photo img{width:100%;height:100%;object-fit:cover;display:block}
+.price{font-weight:700;margin:2px 0 6px;font-variant-numeric:tabular-nums}
+.pet p{color:var(--muted);font-size:.95rem;margin-bottom:14px;flex:1}
+.pet button{padding:8px 16px;align-self:flex-start}
+.shop{background:var(--mint)}
+.items{list-style:none;padding:0;border-top:1px solid var(--line)}
+.items li{display:grid;grid-template-columns:1fr auto auto;gap:24px;align-items:center;padding:16px 0;border-bottom:1px solid #C3D6CB}
+.items b{font-variant-numeric:tabular-nums}
+.items button{padding:7px 16px}
+.stores{display:grid;grid-template-columns:repeat(3,1fr);gap:32px;margin-bottom:28px}
+.stores h3{margin-bottom:6px}
+.stores p{color:var(--muted)}
+footer{border-top:1px solid var(--line);padding:24px 0 100px;font-size:.875rem;color:var(--muted)}
+footer a{color:inherit}
+@media(max-width:860px){.pets{grid-template-columns:repeat(2,1fr)}.hero .wrap{grid-template-columns:1fr;gap:0}.hero-text{padding:48px 0 24px}.hero svg{max-width:420px;margin:0 auto}.stores{grid-template-columns:1fr;gap:20px}section{padding:52px 0}}
+@media(max-width:560px){nav{display:none}.wrap{padding:0 18px}.pets{gap:24px 14px}.items li{grid-template-columns:1fr auto;gap:8px 16px}.items button{grid-column:1/-1;justify-self:start}}
+</style>
+</head>
+<body>
+<div class="note">Sample website. Happy Paws is a fictional store used to demonstrate the chat assistant.</div>
+<header><div class="wrap">
+  <div class="logo">Happy Paws</div>
+  <nav aria-label="Main"><a href="#pets">Pets</a><a href="#shop">Food &amp; toys</a><a href="#stores">Stores</a></nav>
+</div></header>
+
+<div class="hero"><div class="wrap">
+  <div class="hero-text">
+    <h1>Find the pet that fits your home</h1>
+    <p>Tell our assistant about your space, schedule and budget. It can suggest a breed, book a visit, or order food.</p>
+    <div class="actions">
+      <button data-petchat-open="buy-pet">Find my match</button>
+      <button class="line" data-petchat-open="appointment" data-petchat-message="I'd like to book a store visit.">Book a visit</button>
+    </div>
+  </div>
+  <svg viewBox="0 0 480 400" role="img" aria-label="Drawing of a dog and a cat sitting side by side">
+    <circle cx="250" cy="230" r="170" fill="#F6C445"/>
+    <!-- dog -->
+    <path d="M92 400c0-92 26-160 92-160s92 68 92 160z" fill="#C98548"/>
+    <path d="M144 400c0-62 14-104 40-104s40 42 40 104z" fill="#F7E6D0"/>
+    <rect x="112" y="102" width="144" height="152" rx="66" fill="#C98548"/>
+    <path d="M122 118c-40-6-56 40-44 92 6 22 34 18 40-4z" fill="#8A5429"/>
+    <path d="M246 118c40-6 56 40 44 92-6 22-34 18-40-4z" fill="#8A5429"/>
+    <ellipse cx="184" cy="208" rx="42" ry="36" fill="#F7E6D0"/>
+    <circle cx="154" cy="164" r="8" fill="#1D2B24"/><circle cx="214" cy="164" r="8" fill="#1D2B24"/>
+    <ellipse cx="184" cy="190" rx="14" ry="10" fill="#1D2B24"/>
+    <path d="M184 200v12m0 0c-6 10-20 8-22 0m22 0c6 10 20 8 22 0" fill="none" stroke="#1D2B24" stroke-width="4" stroke-linecap="round"/>
+    <path d="M132 258c34 18 70 18 104 0v16c-34 18-70 18-104 0z" fill="#2F6B4F"/><circle cx="184" cy="284" r="10" fill="#F6C445" stroke="#1F4B37" stroke-width="3"/>
+    <!-- cat -->
+    <path d="M428 400c34-30 34-84 8-104" fill="none" stroke="#55645C" stroke-width="22" stroke-linecap="round"/>
+    <path d="M282 400c0-70 22-118 72-118s72 48 72 118z" fill="#6E7F76"/>
+    <path d="M324 400c0-46 10-74 30-74s30 28 30 74z" fill="#fff"/>
+    <path d="M296 226l-4-64 44 30h36l44-30-4 64c0 46-26 72-58 72s-58-26-58-72z" fill="#6E7F76"/>
+    <path d="M304 184l2 22 16-12zM404 184l-2 22-16-12z" fill="#F2B8A8"/>
+    <ellipse cx="332" cy="232" rx="8" ry="10" fill="#F6C445"/><ellipse cx="376" cy="232" rx="8" ry="10" fill="#F6C445"/>
+    <ellipse cx="332" cy="232" rx="3" ry="9" fill="#1D2B24"/><ellipse cx="376" cy="232" rx="3" ry="9" fill="#1D2B24"/>
+    <path d="M347 252h14l-7 8z" fill="#F2B8A8"/>
+    <path d="M354 260c-3 10-14 10-16 3m16-3c3 10 14 10 16 3M312 252l-28-5m28 14l-27 5M396 252l28-5m-28 14l27 5" fill="none" stroke="#1D2B24" stroke-width="3" stroke-linecap="round"/>
+  </svg>
+</div></div>
+
+<main>
+<section id="pets"><div class="wrap"><h2>Popular breeds</h2><div class="pets" id="pet-list"></div></div></section>
+<section id="shop" class="shop"><div class="wrap"><h2>Food and toys</h2><ul class="items" id="product-list"></ul></div></section>
+<section id="stores"><div class="wrap"><h2>Three Toronto stores</h2><div class="stores" id="store-list"></div>
+  <button data-petchat-open="appointment" data-petchat-message="I'd like to book a store visit.">Book a visit</button></div></section>
+</main>
+<footer><div class="wrap">Sample store, no real pets or products for sale. Breed photos from <a href="https://en.wikipedia.org/">Wikipedia</a> contributors.</div></footer>
+
+<script>
+const WIKI={'Ragdoll':'Ragdoll','British Shorthair':'British_Shorthair','Golden Retriever':'Golden_Retriever','Cavalier King Charles':'Cavalier_King_Charles_Spaniel'};
+const money=n=>'$'+n.toLocaleString('en-CA');
+function el(tag,props,...kids){const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e;}
+function askButton(label,flow,message){
+  const b=el('button',{className:'line',textContent:label});
+  b.dataset.petchatOpen=flow;b.dataset.petchatMessage=message;return b;
+}
+async function addPhoto(box,breed){
+  try{
+    const d=await (await fetch('https://en.wikipedia.org/api/rest_v1/page/summary/'+WIKI[breed])).json();
+    const src=d.thumbnail&&d.thumbnail.source.replace(/\/\d+px-/,'/500px-');
+    if(src){const img=el('img',{src,alt:breed});img.onerror=()=>img.remove();box.append(img);}
+  }catch(e){/* keep the plain background */}
+}
+fetch('/demo-data').then(r=>r.json()).then(d=>{
+  d.breeds.forEach(b=>{
+    const photo=el('div',{className:'photo'});addPhoto(photo,b.name);
+    document.getElementById('pet-list').append(el('article',{className:'pet'},photo,
+      el('h3',{textContent:b.name}),
+      el('div',{className:'price',textContent:money(b.price_min)+' to '+money(b.price_max)}),
+      el('p',{textContent:b.description}),
+      askButton('Ask about this breed','buy-pet',"I'm interested in a "+b.name+'. Would it suit me?')));
+  });
+  d.products.forEach(p=>{
+    document.getElementById('product-list').append(el('li',{},
+      el('span',{textContent:p.name+(p.in_stock?'':' (out of stock)')}),
+      el('b',{textContent:'$'+p.price.toFixed(2)}),
+      askButton('Order in chat','appointment','I want to order '+p.name+'.')));
+  });
+  d.stores.forEach(s=>{
+    document.getElementById('store-list').append(el('div',{},
+      el('h3',{textContent:s.name.replace('Happy Paws ','')}),
+      el('p',{textContent:s.address}),el('p',{textContent:s.phone}),
+      el('p',{textContent:'Every day, '+d.open_hour+' am to '+(d.close_hour-12)+' pm'})));
+  });
+});
+</script>
+<!-- This is the only line a store adds to its own website -->
+<script src="/widget.js" data-title="Happy Paws" data-color="#2F6B4F" defer></script>
+</body>
+</html>

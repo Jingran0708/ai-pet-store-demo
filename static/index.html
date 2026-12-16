@@ -35,7 +35,7 @@ body{font-family:'Segoe UI',system-ui,sans-serif;background:var(--bg);color:var(
 .msg{display:flex;gap:9px;align-items:flex-start;}
 .msg.user{flex-direction:row-reverse;}
 .bubble{max-width:78%;padding:11px 15px;font-size:14px;line-height:1.65;}
-.msg.ai .bubble{background:#f3f2fb;color:var(--text);border-radius:4px 16px 16px 16px;}
+.msg.ai .bubble{background:var(--purple-light);color:var(--text);border-radius:4px 16px 16px 16px;}
 .msg.user .bubble{background:var(--purple);color:white;border-radius:16px 4px 16px 16px;}
 .avatar{width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;flex-shrink:0;margin-top:2px;}
 .ai-av{background:var(--purple-light);color:var(--purple);}
@@ -90,6 +90,30 @@ body{font-family:'Segoe UI',system-ui,sans-serif;background:var(--bg);color:var(
 #square-card-container{min-height:56px;margin-bottom:10px;}
 .sq-loading{font-size:13px;color:var(--muted);padding:12px 0;}
 .sq-error{font-size:13px;color:#c0392b;padding:8px 0;}
+/* Narrow screens: let fields and cards shrink instead of running off the edge */
+.field-row>*,.card-row>*,.input-row input{min-width:0;}
+@media(max-width:480px){.choice-grid{grid-template-columns:1fr;}#landing{padding:2rem 1.25rem;}#agent-view{padding:1rem 1rem 1.5rem;}}
+/* Inside the embedded widget (/widget) */
+.powered{display:none;}
+.embed #landing{padding:1.5rem 1rem;}
+.embed .hero{margin-bottom:1.5rem;}
+.embed .hero .paw{font-size:36px;margin-bottom:.5rem;}
+.embed .hero h1{font-size:22px;}
+.embed .choice-grid{grid-template-columns:1fr;}
+.embed .voice-diag-btn,.embed .cookie-banner{display:none!important;}
+.embed body{display:flex;flex-direction:column;height:100vh;height:100dvh;min-height:0;}
+.embed #landing,.embed #success-view{flex:1;min-height:0;overflow-y:auto;width:100%;}
+.embed #success-view{margin:0 auto;}
+.embed #agent-view{flex:1;min-height:0;width:100%;padding:.75rem 1rem .25rem;}
+.embed #agent-view[style*="block"]{display:flex!important;flex-direction:column;}
+.embed .top-bar{margin-bottom:.6rem;}
+.embed .chat-area{flex:1 1 140px;min-height:120px;max-height:none;}
+.embed #action-area{flex:0 1 auto;min-height:0;max-height:62%;overflow-y:auto;}
+.embed .powered{display:block;text-align:center;font-size:11px;color:var(--muted);padding:6px 0 8px;}
+.embed .powered a{color:inherit;cursor:pointer;text-decoration:underline;}
+.demo-card-hint{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--purple-light);border-radius:8px;padding:10px 12px;margin-bottom:10px;font-size:12px;line-height:1.6;}
+.demo-card-hint strong{font-size:14px;white-space:nowrap;}
+.demo-card-hint button{flex-shrink:0;background:var(--purple);color:white;border:none;border-radius:8px;padding:8px 12px;font-size:12px;font-weight:600;cursor:pointer;}
 .voice-note{text-align:center;font-size:11px;color:var(--muted);margin-top:8px;}
 /* Modal */
 .modal-overlay{display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.5);z-index:1000;align-items:center;justify-content:center;}
@@ -116,6 +140,20 @@ body{font-family:'Segoe UI',system-ui,sans-serif;background:var(--bg);color:var(
 </style>
 </head>
 <body>
+<script>
+// Embedded mode: the widget opens this page as /widget?color=#RRGGBB
+const EMBED=location.pathname==='/widget';
+if(EMBED){
+  document.documentElement.classList.add('embed');
+  const c=new URLSearchParams(location.search).get('color')||'';
+  if(/^#[0-9a-f]{6}$/i.test(c)){
+    const st=document.documentElement.style;
+    st.setProperty('--purple',c);
+    st.setProperty('--purple-dark','color-mix(in srgb,'+c+' 75%,black)');
+    st.setProperty('--purple-light','color-mix(in srgb,'+c+' 12%,white)');
+  }
+}
+</script>
 
 <!-- Cookie banner -->
 <div id="cookie-banner" class="cookie-banner" style="display:none">
@@ -200,12 +238,14 @@ body{font-family:'Segoe UI',system-ui,sans-serif;background:var(--bg);color:var(
     <h2 id="success-title">Confirmed!</h2>
     <p id="success-msg"></p>
     <div class="ref-id" id="success-ref-id"></div>
-    <p>Confirmation email sent to <strong id="success-email"></strong>.</p>
+    <p><span id="success-email-note"></span> <strong id="success-email"></strong>.</p>
     <p style="margin-top:10px" id="success-sub"></p>
     <button class="continue-btn" onclick="continueConversation()">Continue chatting</button>
     <button class="home-btn" onclick="resetAll()">Back to Home</button>
   </div>
 </div>
+
+<div class="powered"><span id="powered-brand"></span><a onclick="showPrivacy()">Privacy</a></div>
 
 <!-- Contact Modal -->
 <div class="modal-overlay" id="contact-modal">
@@ -608,6 +648,7 @@ function continueConversation(){
 // ── Message rendering ──────────────────────────────────────────────────────────
 function fmt(t){
   return t
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;')   // show any HTML as plain text
     .replace(/\[ACTION:[^\]]+\]\.?/g,'')
     .replace(/[ \t]+\n/g,'\n')
     .replace(/\n{3,}/g,'\n\n')
@@ -844,7 +885,7 @@ function buildSummaryRows(itemName,itemPrice,addons,method,isPet,isGta){
   (addons||[]).forEach(a=>{rows+='<tr><td>'+a.name+'</td><td style="text-align:right">$'+fmt2(a.price)+'</td></tr>';});
   rows+='<tr><td style="color:#6b6b6b">Tax (HST 13%)</td><td style="text-align:right">$'+fmt2(tax)+'</td></tr>';
   rows+='<tr><td style="color:#6b6b6b">Delivery Fee</td><td style="text-align:right">'+(fee===0?'FREE':'$'+fmt2(fee))+'</td></tr>';
-  rows+='<tr style="border-top:1px solid rgba(83,74,183,0.2)"><td style="padding-top:8px;font-weight:700;color:#534AB7">Total</td><td style="padding-top:8px;font-weight:700;color:#534AB7;text-align:right">$'+fmt2(total)+'</td></tr>';
+  rows+='<tr style="border-top:1px solid rgba(83,74,183,0.2)"><td style="padding-top:8px;font-weight:700;color:var(--purple)">Total</td><td style="padding-top:8px;font-weight:700;color:var(--purple);text-align:right">$'+fmt2(total)+'</td></tr>';
   return rows;
 }
 function getSelectedAddons(){
@@ -872,7 +913,7 @@ async function initSquare(){
   try{
     if(!squareCfg)squareCfg=await (await fetch('/square-config')).json();
     if(!squareCfg.enabled){
-      box.innerHTML='<div class="sq-loading">Demo mode - payment is not configured, no card needed.</div>';
+      showDemoCardForm(box);
       return;
     }
     const badge=document.querySelector('.action-card .mock-badge');
@@ -890,9 +931,43 @@ async function initSquare(){
     box.innerHTML='<div class="sq-error">Could not load the payment form. Please refresh and try again.</div>';
   }
 }
-// Returns a card token, or null in demo mode. Throws on card errors.
+// ── Simulated payment (used when Square is not configured) ─────────────────────
+// Only the demo card is accepted, so nobody types in a real one, and the card
+// details never leave this page.
+const DEMO_CARD={number:'4111 1111 1111 1111',exp:'12 / 30',cvv:'111'};
+function showDemoCardForm(box){
+  const badge=document.querySelector('.action-card .mock-badge');
+  if(badge)badge.innerHTML='<i class="ti ti-info-circle"></i> Simulated payment. No money is charged.';
+  box.innerHTML=`
+    <div class="demo-card-hint">
+      <div>Please don't enter a real card. Use this demo card:<br>
+        <strong>${DEMO_CARD.number}</strong><br>Expiry ${DEMO_CARD.exp} &nbsp; CVV ${DEMO_CARD.cvv}</div>
+      <button type="button" onclick="fillDemoCard()">Fill in for me</button>
+    </div>
+    <input class="field-full" id="demo-card" aria-label="Card number" placeholder="Card number" inputmode="numeric" autocomplete="off" oninput="fmtCard(this)"/>
+    <div class="card-row">
+      <input id="demo-exp" aria-label="Expiry date" placeholder="MM / YY" inputmode="numeric" autocomplete="off" maxlength="7" oninput="fmtExp(this)"/>
+      <input id="demo-cvv" aria-label="CVV" placeholder="CVV" inputmode="numeric" autocomplete="off" maxlength="3"/>
+    </div>`;
+}
+function fillDemoCard(){
+  document.getElementById('demo-card').value=DEMO_CARD.number;
+  document.getElementById('demo-exp').value=DEMO_CARD.exp;
+  document.getElementById('demo-cvv').value=DEMO_CARD.cvv;
+}
+async function checkDemoCard(){
+  const val=id=>(document.getElementById(id)?.value||'').replace(/\D/g,'');
+  if(val('demo-card')!==DEMO_CARD.number.replace(/ /g,''))throw new Error('This is a demo, so only the demo card works: '+DEMO_CARD.number);
+  const exp=val('demo-exp'),month=+exp.slice(0,2);
+  const end=new Date(2000+ +exp.slice(2),month,1);   // first day after the expiry month
+  if(exp.length!==4||month<1||month>12||end<=new Date())throw new Error('Please enter a future expiry date, e.g. '+DEMO_CARD.exp+'.');
+  if(val('demo-cvv').length!==3)throw new Error('Please enter the 3-digit CVV, e.g. '+DEMO_CARD.cvv+'.');
+  await new Promise(r=>setTimeout(r,900));   // feels like a real card check
+}
+
+// Returns a card token, or null for a simulated payment. Throws on card errors.
 async function getSquareToken(){
-  if(squareCfg&&!squareCfg.enabled)return null;
+  if(squareCfg&&!squareCfg.enabled){await checkDemoCard();return null;}
   if(!squareCard)throw new Error('Payment form is still loading. Please wait a moment.');
   const result=await squareCard.tokenize();
   if(result.status==='OK')return result.token;
@@ -1021,7 +1096,7 @@ async function submitAppointment(){
     document.getElementById('action-area').innerHTML='';
     pendingCheckout=null;
     const storeShort=store.split(' - ')[0];
-    showSuccess('Appointment Confirmed!','Your appointment ID is:',data.appt_id,email,storeShort+' on '+date+' at '+time+'. Please arrive 5 minutes early!');
+    showSuccess('Appointment Confirmed!','Your appointment ID is:',data.appt_id,email,storeShort+' on '+date+' at '+time+'. Please arrive 5 minutes early!',emailSent(data));
     speak('Your appointment is confirmed! We look forward to seeing you at Happy Paws!');
     successFollowup='Your appointment is all set! Do you have any other questions, or is there anything else I can help you with?';
   }catch(err){
@@ -1146,8 +1221,8 @@ async function submitOrder(item,itemPrice,method,isPet){
     const sub=method==='pickup'
       ?'We will email you at '+email+' when your order is ready for pickup at '+pickupStore+'.'
       :'Estimated delivery: 3-5 business days. Our staff will call you before the pet is delivered.';
-    showSuccess('Order Confirmed!','Your order ID is:',data.order_id,email,sub);
-    speak('Order confirmed! Your order ID is '+data.order_id+'. A confirmation email has been sent to you.');
+    showSuccess('Order Confirmed!','Your order ID is:',data.order_id,email,sub,emailSent(data));
+    speak('Order confirmed! Your order ID is '+data.order_id+'.'+(emailSent(data)?' A confirmation email has been sent to you.':''));
     pendingCheckout=null;
     successFollowup='Your order is confirmed! Is there anything else I can help you with today?';
   }catch(err){alert('Something went wrong. Please try again.');resetBtn();}
@@ -1191,7 +1266,7 @@ async function showProductCheckout(itemsSpec,method){
           ${rows}
           <tr><td style="color:#6b6b6b">Tax (HST 13%)</td><td style="text-align:right">$${fmt2(q.tax)}</td></tr>
           <tr><td style="color:#6b6b6b">Delivery Fee</td><td style="text-align:right">${q.delivery_fee===0?'FREE':'$'+fmt2(q.delivery_fee)}</td></tr>
-          <tr style="border-top:1px solid rgba(83,74,183,0.2)"><td style="padding-top:8px;font-weight:700;color:#534AB7">Total</td><td style="padding-top:8px;font-weight:700;color:#534AB7;text-align:right">$${fmt2(q.total)}</td></tr>
+          <tr style="border-top:1px solid rgba(83,74,183,0.2)"><td style="padding-top:8px;font-weight:700;color:var(--purple)">Total</td><td style="padding-top:8px;font-weight:700;color:var(--purple);text-align:right">$${fmt2(q.total)}</td></tr>
         </table>
       </div>
       ${stockNote}
@@ -1258,8 +1333,8 @@ async function submitProductOrder(){
     const sub=isPickup
       ?'We will email you at '+email+' when your order is ready for pickup at '+data.store+'.'
       :'Ships from '+data.store.replace('Happy Paws ','')+'. Estimated delivery: 1-3 business days to '+address+'.';
-    showSuccess('Order Confirmed!','Your order ID is:',data.order_id,email,sub);
-    speak('Order confirmed! Your order ID is '+data.order_id+'. A confirmation email has been sent.');
+    showSuccess('Order Confirmed!','Your order ID is:',data.order_id,email,sub,emailSent(data));
+    speak('Order confirmed! Your order ID is '+data.order_id+'.'+(emailSent(data)?' A confirmation email has been sent.':''));
     pendingCheckout=null;currentQuote=null;
     successFollowup='Your order is confirmed! Is there anything else I can help you with?';
   }catch(err){alert('Something went wrong. Please try again.');resetBtn();}
@@ -1320,16 +1395,47 @@ async function submitContact(){
 }
 
 // ── Success screen ─────────────────────────────────────────────────────────────
-function showSuccess(title,msg,refId,email,sub){
+function emailSent(data){return data.email_status==='sent'||data.email_status==='store_failed';}
+function showSuccess(title,msg,refId,email,sub,sent){
   document.getElementById('agent-view').style.display='none';
   document.getElementById('success-view').style.display='block';
   document.getElementById('success-title').textContent=title;
   document.getElementById('success-msg').textContent=msg;
   document.getElementById('success-ref-id').textContent=refId;
+  document.getElementById('success-email-note').textContent=sent?'Confirmation email sent to':"Please save your ID. We couldn't send a confirmation email to";
   document.getElementById('success-email').textContent=email;
   document.getElementById('success-sub').textContent=sub;
 }
 initCookieBanner();
+
+// ── Embedded widget ────────────────────────────────────────────────────────────
+// The host page (widget.js) can open a flow with a first message.
+async function openFromHost(flow,message){
+  if(isLoading||!FLOW_LABELS[flow])return;
+  const chatting=document.getElementById('agent-view').style.display==='block';
+  if(!chatting||currentFlow!==flow){
+    if(chatting&&voiceModeActive)toggleVoice();
+    document.getElementById('success-view').style.display='none';
+    await startAgent(flow);
+  }
+  if(message){
+    document.getElementById('quick-area').innerHTML='';
+    document.getElementById('action-area').innerHTML='';
+    handle(String(message).slice(0,300));
+  }
+}
+if(EMBED){
+  // The chat area shrinks when a form opens; keep the newest message in view
+  const chatArea=document.getElementById('chat-area');
+  new ResizeObserver(()=>{chatArea.scrollTop=chatArea.scrollHeight;}).observe(chatArea);
+  fetch('/widget-config').then(r=>r.json()).then(c=>{document.getElementById('powered-brand').textContent='Powered by '+c.brand+' · ';}).catch(()=>{});
+  window.addEventListener('message',e=>{
+    if(e.source!==window.parent||!e.data)return;
+    if(e.data.type==='petchat:open')openFromHost(e.data.flow,e.data.message);
+    if(e.data.type==='petchat:hidden'){if(voiceModeActive)toggleVoice();else stopSpeaking();}
+  });
+  window.parent.postMessage({type:'petchat:ready'},'*');
+}
 </script>
 </body>
 </html>
