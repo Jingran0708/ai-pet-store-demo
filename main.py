@@ -20,6 +20,7 @@ from routers.phone        import router as phone_router
 from routers.inventory    import router as inventory_router
 from routers.tts          import router as tts_router
 from routers.widget       import router as widget_router
+from routers.admin        import router as admin_router
 
 app = FastAPI(title="Happy Paws AI Support Platform", version="2.0",
               docs_url=None, redoc_url=None, openapi_url=None)
@@ -31,14 +32,19 @@ MAX_BODY_BYTES = 200_000
 # scripts on other websites never need to call this API directly.
 @app.middleware("http")
 async def protect(request: Request, call_next):
-    if request.method == "POST":
+    if request.method in ("POST", "PUT", "PATCH"):
         size = request.headers.get("content-length", "0")
         if not size.isdigit() or int(size) > MAX_BODY_BYTES:
             return JSONResponse({"detail": "Request too large."}, status_code=413)
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-    if request.url.path != "/widget":      # only the widget may be shown inside other websites
+    if request.url.path.startswith("/admin"):
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+            "base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+        response.headers["Cache-Control"] = "no-store"
+    elif request.url.path != "/widget":    # only the widget may be shown inside other websites
         response.headers["Content-Security-Policy"] = "frame-ancestors 'self'"
     return response
 
@@ -59,6 +65,7 @@ app.include_router(phone_router)
 app.include_router(inventory_router)
 app.include_router(tts_router)
 app.include_router(widget_router)
+app.include_router(admin_router)
 
 # ── Serve frontend ─────────────────────────────────────────────────────────────
 app.mount("/static", StaticFiles(directory="static"), name="static")

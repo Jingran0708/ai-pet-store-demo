@@ -4,9 +4,10 @@ CsvAdapter — a store on a different POS that exports CSV with ITS OWN item cod
 The store's "sku_map" in inventory_config.json translates its codes to our SKUs.
 """
 import csv
+import io
 from typing import Dict, List
 from services.inventory.base import InventoryAdapter, InsufficientStock
-from services.inventory.file_store import LOCK, runtime_path, reset_file
+from services.inventory.file_store import LOCK, read_live, reset_file, write_live
 
 
 class CsvAdapter(InventoryAdapter):
@@ -16,14 +17,14 @@ class CsvAdapter(InventoryAdapter):
         self.to_theirs = {v: k for k, v in self.to_ours.items()}
 
     def _read_rows(self) -> List[dict]:
-        with open(runtime_path(self.config["path"]), newline="", encoding="utf-8") as f:
-            return list(csv.DictReader(f))
+        return list(csv.DictReader(io.StringIO(read_live(self.config["path"]))))
 
     def _write_rows(self, rows: List[dict]) -> None:
-        with open(runtime_path(self.config["path"]), "w", newline="", encoding="utf-8") as f:
-            w = csv.DictWriter(f, fieldnames=["item_code", "description", "on_hand"])
-            w.writeheader()
-            w.writerows(rows)
+        out = io.StringIO()
+        w = csv.DictWriter(out, fieldnames=["item_code", "description", "on_hand"], lineterminator="\n")
+        w.writeheader()
+        w.writerows(rows)
+        write_live(self.config["path"], out.getvalue())
 
     def get_levels(self) -> Dict[str, int]:
         with LOCK:

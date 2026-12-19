@@ -13,6 +13,7 @@ import certifi
 from html import escape
 import time
 from collections import deque
+from data.loader import get_store_phone
 from config import EMAIL_FROM, EMAIL_MAX_PER_ADDRESS_HOUR, EMAIL_MAX_PER_DAY, STORE_EMAIL
 
 # Use certifi's CA bundle so HTTPS works on macOS python.org builds too
@@ -164,6 +165,24 @@ def send_appointment_confirmation(
     <p style="font-size:14px;color:#6b6b6b">Please arrive 5 minutes early. To reschedule, contact us at least 2 hours before your appointment.</p>"""
     html = _base_layout("Appointment", "Appointment Confirmation", body)
     return send(email, f"Appointment Confirmed - {appt_id}", html, store_subject, notice)
+
+
+def send_appointment_update(appt: dict, change: str) -> str:
+    """Tell the customer their appointment was 'moved' or 'cancelled'. Returns 'sent', 'no_email' or 'failed'."""
+    if not appt["email"]:
+        return "no_email"
+    name, store, date, time = (escape(appt[k]) for k in ("name", "store", "date", "time"))
+    if change == "moved":
+        title, line = "Appointment moved", f"your appointment has been moved to <strong>{date} at {time}</strong>, {store}."
+    else:
+        title, line = "Appointment cancelled", f"your appointment on {date} at {time}, {store}, has been cancelled."
+    body = f"""
+    <p>Hi <strong>{name}</strong>, {line}</p>
+    <p style="font-size:14px;color:#6b6b6b">Appointment ID: {appt["code"]}. Questions? Call the store at {get_store_phone(appt["store"])}.</p>"""
+    err = _send_one(appt["email"], f"{title} - {appt['code']}", _base_layout("Appointment", title, body))
+    if err:
+        print(f"[email] appointment update failed: {err}")
+    return "failed" if err else "sent"
 
 
 def send_order_confirmation(

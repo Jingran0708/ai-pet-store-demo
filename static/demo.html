@@ -39,7 +39,7 @@ button.line:hover{background:var(--mint);border-color:var(--green)}
 section{padding:72px 0}
 .pets{display:grid;grid-template-columns:repeat(4,1fr);gap:24px}
 .pet{display:flex;flex-direction:column}
-.photo{aspect-ratio:4/5;border-radius:20px;background:var(--mint);overflow:hidden;margin-bottom:14px}
+.photo{aspect-ratio:5/4;border-radius:20px;background:var(--mint);overflow:hidden;margin-bottom:14px}
 .photo img{width:100%;height:100%;object-fit:cover;display:block}
 .price{font-weight:700;margin:2px 0 6px;font-variant-numeric:tabular-nums}
 .pet p{color:var(--muted);font-size:.95rem;margin-bottom:14px;flex:1}
@@ -107,22 +107,33 @@ footer a{color:inherit}
 <section id="stores"><div class="wrap"><h2>Three Toronto stores</h2><div class="stores" id="store-list"></div>
   <button data-petchat-open="appointment" data-petchat-message="I'd like to book a store visit.">Book a visit</button></div></section>
 </main>
-<footer><div class="wrap">Sample store, no real pets or products for sale. Breed photos from <a href="https://en.wikipedia.org/">Wikipedia</a> contributors.</div></footer>
+<footer><div class="wrap">
+  <p><span data-en="Sample store, no real pets or products for sale." data-zh="示例商店，不出售真实的宠物或商品。">Sample store, no real pets or products for sale.</span></p>
+  <p><span data-en="Breed photos from Wikimedia Commons, resized:" data-zh="品种照片来自 Wikimedia Commons，已调整尺寸：">Breed photos from Wikimedia Commons, resized:</span>
+    <span data-en="Ragdoll" data-zh="布偶猫">Ragdoll</span> <a href="https://commons.wikimedia.org/wiki/File:Ragdoll_from_Gatil_Ragbelas.jpg">Simone Johnsson</a> (<a href="https://creativecommons.org/licenses/by-sa/2.0/">CC BY-SA 2.0</a>) ·
+    <span data-en="Golden Retriever" data-zh="金毛寻回犬">Golden Retriever</span> <a href="https://commons.wikimedia.org/wiki/File:Golden_Retriever_Dukedestiny01_drvd.jpg">Janneke Vreugdenhil, Anka Friedrich</a> (<span data-en="public domain" data-zh="公共领域">public domain</span>) ·
+    <span data-en="British Shorthair" data-zh="英国短毛猫">British Shorthair</span> <a href="https://commons.wikimedia.org/wiki/File:Mystica_from_British_Empire_Cattery.jpg">BritishEmpire</a> (<a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>) ·
+    <span data-en="Cavalier King Charles" data-zh="查理士王小猎犬">Cavalier King Charles</span> <a href="https://commons.wikimedia.org/wiki/File:CarterBIS.Tiki.13.6.09.jpg">Andreweatock</a> (<a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>)</p>
+</div></footer>
 
 <script>
-const WIKI={'Ragdoll':'Ragdoll','British Shorthair':'British_Shorthair','Golden Retriever':'Golden_Retriever','Cavalier King Charles':'Cavalier_King_Charles_Spaniel'};
+// Photos are kept in static/breeds so they never change; pos is where the head is, so cropping never cuts it off
+const PHOTOS={
+  'Ragdoll':{file:'ragdoll.jpg',pos:'50% 0%'},
+  'British Shorthair':{file:'british-shorthair.jpg',pos:'50% 20%'},
+  'Golden Retriever':{file:'golden-retriever.jpg',pos:'100% 0%'},
+  'Cavalier King Charles':{file:'cavalier-king-charles.jpg',pos:'0% 50%'}
+};
 const money=n=>'$'+n.toLocaleString('en-CA');
 function el(tag,props,...kids){const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e;}
 function askButton(label,flow,message){
   const b=el('button',{className:'line',textContent:label});
   b.dataset.petchatOpen=flow;b.dataset.petchatMessage=message;return b;
 }
-async function addPhoto(box,breed){
-  try{
-    const d=await (await fetch('https://en.wikipedia.org/api/rest_v1/page/summary/'+WIKI[breed])).json();
-    const src=d.thumbnail&&d.thumbnail.source.replace(/\/\d+px-/,'/500px-');
-    if(src){const img=el('img',{src,alt:breed});img.onerror=()=>img.remove();box.append(img);}
-  }catch(e){/* keep the plain background */}
+function addPhoto(box,breed){
+  const p=PHOTOS[breed];if(!p)return;   // keep the plain background
+  const img=el('img',{src:'/static/breeds/'+p.file,alt:breed});
+  img.style.objectPosition=p.pos;img.onerror=()=>img.remove();box.append(img);
 }
 const photos={};   // keep loaded photos when the language changes
 function render(d){

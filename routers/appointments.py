@@ -31,7 +31,8 @@ async def book_appointment(request: Request):
     if not appt_svc.has_enough_notice(date, time):
         return {"success": False, "error": "Appointments must be booked at least 2 hours in advance. Please walk in or choose a later time."}
 
-    appt_id = appt_svc.book(store, date, time, {"name": name, "phone": phone, "email": email, "reason": reason})
+    appt_id = await run_in_threadpool(
+        appt_svc.book, store, date, time, {"name": name, "phone": phone, "email": email, "reason": reason})
     if not appt_id:
         return {"success": False, "error": "That time slot is already taken. Please choose a different time."}
 

@@ -34,8 +34,8 @@ def get_starter_food(pet_type: str = "cat"):
     for f in starter_food().get(pet_type, []):
         sku = f["sku"]
         if sku in cat:
-            total = sum(inv.stock_by_store(sku).values())
-            out.append({"sku": sku, "name": cat[sku]["name"], "name_zh": cat[sku]["name_zh"], "price": cat[sku]["price"], "in_stock": total > 0})
+            stores = [store for store, qty in inv.stock_by_store(sku).items() if qty > 0]
+            out.append({"sku": sku, "name": cat[sku]["name"], "name_zh": cat[sku]["name_zh"], "price": cat[sku]["price"], "in_stock": bool(stores), "stores": stores})
     return {"items": out}
 
 

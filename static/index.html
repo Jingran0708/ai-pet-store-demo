@@ -169,7 +169,7 @@ if(EMBED){
 
 <!-- Cookie banner -->
 <div id="cookie-banner" class="cookie-banner" style="display:none">
-  <span>We use essential cookies to maintain your conversation session. No personal data is shared with third parties. <a onclick="showPrivacy()">Learn more</a></span>
+  <span>We only use essential cookies, to keep your conversation going. <a onclick="showPrivacy()">Learn more</a></span>
   <button class="cookie-accept" onclick="acceptCookies()">Got it</button>
 </div>
 
@@ -184,7 +184,7 @@ if(EMBED){
     </p>
     <p style="font-size:14px;line-height:1.7;color:var(--muted);margin-bottom:12px">
       <strong style="color:var(--text)">What we do NOT store</strong><br>
-      We do not store your name, email, phone number, or payment details in cookies. We do not use advertising or analytics cookies. We do not share any data with third parties.
+      We do not store your name, email, phone number, or payment details in cookies, and we do not use advertising or analytics cookies. Your messages are processed by our AI and email providers so we can answer you.
     </p>
     <p style="font-size:14px;line-height:1.7;color:var(--muted);margin-bottom:12px">
       <strong style="color:var(--text)">How long</strong><br>
@@ -192,7 +192,7 @@ if(EMBED){
     </p>
     <p style="font-size:14px;line-height:1.7;color:var(--muted)">
       <strong style="color:var(--text)">Your rights (PIPEDA)</strong><br>
-      Under Canadian privacy law, you have the right to know what data we hold about you. This is a demo prototype — no data is retained after the session ends.
+      Under Canadian privacy law, you have the right to know what data we hold about you. If you book, order or write to us, the store keeps the details you entered so it can help you. Contact the store to see or delete them.
     </p>
     <button class="submit-btn" style="margin-top:16px" onclick="closePrivacy()"><i class="ti ti-check"></i> Close</button>
   </div>
@@ -599,7 +599,7 @@ async function addPetImage(breed,type){
   const url=await fetchPetImage(breed,type);if(!url)return;
   const area=document.getElementById('chat-area');
   const d=document.createElement('div');d.className='msg ai';
-  d.innerHTML='<div class="avatar ai-av">AI</div><div class="pet-img-card"><img src="'+url+'" alt="'+breedLabel(breed)+'" onerror="this.parentElement.parentElement.remove()"/><div class="pet-img-label"><i class="ti ti-camera"></i> '+breedLabel(breed)+'</div></div>';
+  d.innerHTML='<div class="avatar ai-av">AI</div><div class="pet-img-card"><img src="'+url+'" alt="'+breedLabel(breed)+'" onload="scrollThread()" onerror="this.parentElement.parentElement.remove()"/><div class="pet-img-label"><i class="ti ti-camera"></i> '+breedLabel(breed)+'</div></div>';
   area.appendChild(d);scrollThread();
 }
 function breedLabel(b){return LANG==='zh'&&BREED_ZH[b]?BREED_ZH[b][0]:b;}
@@ -1222,10 +1222,26 @@ async function loadStarterFood(item,itemPrice,method,isPet){
     const args="'"+jsq(item)+"',"+itemPrice+",'"+jsq(method)+"',"+isPet;
     box.innerHTML='<div class="section-label">Add Recommended Products</div>'+items.map((a,i)=>
       '<label style="display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:13px;cursor:pointer">'
-      +'<input type="checkbox" id="addon-'+i+'" onchange="updateSummary('+args+')" value="'+a.price+'" data-sku="'+a.sku+'" data-name="'+escHtml(a.name)+'" data-name-zh="'+escHtml(a.name_zh||a.name)+'"/> '
-      +'<span>'+nameHtml(a)+' - $'+fmt2(a.price)+'</span></label>'
+      +'<input type="checkbox" id="addon-'+i+'" onchange="updateSummary('+args+')" value="'+a.price+'" data-sku="'+a.sku+'" data-stores="'+escHtml(a.stores.join('|'))+'" data-name="'+escHtml(a.name)+'" data-name-zh="'+escHtml(a.name_zh||a.name)+'"/> '
+      +'<span>'+nameHtml(a)+' - $'+fmt2(a.price)+'</span><span class="addon-note" style="color:var(--warning)"></span></label>'
     ).join('');
+    const storeEl=document.getElementById('co-store');
+    if(storeEl){
+      storeEl.onchange=()=>{checkAddonStock();updateSummary(item,itemPrice,method,isPet);};
+      storeEl.onchange();
+    }
   }catch(e){}
+}
+
+// Pickup: add-ons the chosen store doesn't have are switched off, with a note saying so
+function checkAddonStock(){
+  const store=(document.getElementById('co-store')?.value||'').split(' - ')[0];
+  document.querySelectorAll('[id^="addon-"][data-stores]').forEach(cb=>{
+    const ok=!store||cb.dataset.stores.split('|').includes(store);
+    cb.disabled=!ok;if(!ok)cb.checked=false;
+    const note=cb.closest('label').querySelector('.addon-note');
+    if(ok)note.replaceChildren();else note.innerHTML=tx('(not at this store)');
+  });
 }
 
 function updateSummary(item,itemPrice,method,isPet){

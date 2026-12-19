@@ -28,15 +28,15 @@ const ZH={
   'Page not found':'找不到这个页面',"This page doesn't exist, or the link is out of date.":'页面不存在，或者链接已经失效。','Back to the store':'返回商店首页',
 
   // Cookies and privacy
-  'We use essential cookies to maintain your conversation session. No personal data is shared with third parties.':'我们只使用必要的 Cookie 来保持您的对话，不会向第三方共享个人信息。',
+  'We only use essential cookies, to keep your conversation going.':'我们只使用必要的 Cookie 来保持您的对话。',
   'Learn more':'了解详情','Got it':'知道了','Cookie & Privacy Notice':'Cookie 与隐私说明',
   'What we store':'我们存储什么','We store a single session cookie (':'我们只在您的浏览器中存储一个会话 Cookie（',
   ') in your browser. This cookie contains a random ID that lets us remember your conversation if you refresh the page.':'）。它包含一个随机编号，刷新页面后我们仍能记得您的对话。',
   'What we do NOT store':'我们不存储什么',
-  'We do not store your name, email, phone number, or payment details in cookies. We do not use advertising or analytics cookies. We do not share any data with third parties.':'我们不会在 Cookie 中存储您的姓名、邮箱、电话或付款信息，不使用广告或分析类 Cookie，也不会与第三方共享任何数据。',
+  'We do not store your name, email, phone number, or payment details in cookies, and we do not use advertising or analytics cookies. Your messages are processed by our AI and email providers so we can answer you.':'我们不会在 Cookie 中存储您的姓名、邮箱、电话或付款信息，也不使用广告或分析类 Cookie。为了回复您，您的消息会由我们的 AI 和邮件服务商处理。',
   'How long':'保存多久','The session cookie expires after 2 hours of inactivity, or when you close the browser.':'会话 Cookie 在 2 小时无操作后或关闭浏览器时失效。',
   'Your rights (PIPEDA)':'您的权利（PIPEDA）',
-  'Under Canadian privacy law, you have the right to know what data we hold about you. This is a demo prototype — no data is retained after the session ends.':'根据加拿大隐私法，您有权了解我们持有您的哪些数据。这是演示原型，会话结束后不保留任何数据。',
+  'Under Canadian privacy law, you have the right to know what data we hold about you. If you book, order or write to us, the store keeps the details you entered so it can help you. Contact the store to see or delete them.':'根据加拿大隐私法，您有权了解我们持有您的哪些数据。如果您预约、下单或给我们留言，门店会保留您填写的信息以便为您服务。如需查看或删除，请联系门店。',
   'Close':'关闭','Privacy':'隐私',
 
   // Start screen
@@ -47,7 +47,7 @@ const ZH={
 
   // Chat
   'Back':'返回','AI Agent':'智能助手','Pet Purchase AI':'选宠助手','Voice check':'语音检测','Voice':'语音','Stop':'停止',
-  'Type your message...':'输入消息...','Send':'发送','Try again':'重试','Still working on it...':'还在处理，请稍等...',
+  'Type your message...':'输入消息...','Send':'发送','Try again':'重试','(not at this store)':'（该门店缺货）','Still working on it...':'还在处理，请稍等...',
   'Sorry, something went wrong.':'抱歉，出了点问题。','This is taking too long.':'等待时间过长，请重试。',"We can't reach the server. Please check your connection.":'连接不上服务器，请检查网络后重试。',
   'The assistant is temporarily unavailable.':'智能助手暂时无法回复，请稍后重试。','The assistant took too long to reply.':'智能助手回复超时，请重试。',
   'Too many requests. Please wait a minute and try again.':'操作太频繁了，请等一分钟再试。',
