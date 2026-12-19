@@ -37,6 +37,3 @@ def calculate_order(
     total = round(subtotal + tax + fee, 2)
     return {"subtotal": subtotal, "tax": tax, "delivery_fee": fee, "total": total}
 
-
-def make_order_id(email: str, item: str) -> str:
-    return "HP" + str(abs(hash(email + item)) % 100000).zfill(5)

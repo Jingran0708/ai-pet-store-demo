@@ -1,28 +1,38 @@
 """
-Shared helpers for demo adapters that keep their state in local files.
-Seed files live in data/inventory/ (committed); the live copy lives in
-data/inventory_runtime/ (git-ignored) so orders don't modify the seeds.
-Note: on Render's free tier the runtime copy resets whenever the service restarts.
+Shared helpers for demo adapters that keep their state in small files.
+Seed files live in data/inventory/ (committed). The live copy is kept in the
+database, so orders don't modify the seeds and stock survives a restart.
 """
-import shutil
 import threading
 from pathlib import Path
 
-ROOT        = Path(__file__).resolve().parents[2]
-RUNTIME_DIR = ROOT / "data" / "inventory_runtime"
-LOCK        = threading.RLock()   # one lock for all demo files keeps adjust() atomic
+from sqlalchemy import delete, insert, select
+
+from services.db import engine, stock_files
+
+ROOT  = Path(__file__).resolve().parents[2]
+LOCK  = threading.RLock()   # one lock for all demo files keeps adjust() atomic
+_live: dict = {}            # what is in the database, so reading stock needs no query
 
 
-def runtime_path(seed_rel_path: str) -> Path:
+def read_live(seed_rel_path: str) -> str:
     seed = ROOT / seed_rel_path
-    live = RUNTIME_DIR / seed.name
-    if not live.exists():
-        RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(seed, live)
-    return live
+    with LOCK:
+        if seed.name not in _live:
+            with engine.connect() as db:
+                saved = db.scalar(select(stock_files.c.content).where(stock_files.c.name == seed.name))
+            _live[seed.name] = saved if saved is not None else seed.read_text(encoding="utf-8")
+        return _live[seed.name]
+
+
+def write_live(seed_rel_path: str, content: str) -> None:
+    name = (ROOT / seed_rel_path).name
+    with LOCK:
+        with engine.begin() as db:
+            db.execute(delete(stock_files).where(stock_files.c.name == name))
+            db.execute(insert(stock_files).values(name=name, content=content))
+        _live[name] = content
 
 
 def reset_file(seed_rel_path: str) -> None:
-    seed = ROOT / seed_rel_path
-    RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(seed, RUNTIME_DIR / seed.name)
+    write_live(seed_rel_path, (ROOT / seed_rel_path).read_text(encoding="utf-8"))

@@ -27,6 +27,7 @@ import re
 from agents.phone_agent import build_prompt
 from services.ai_service import chat as ai_chat
 from services import appointment_service as appt_svc
+from services import order_service
 from services.email_service import send as send_email, STORE_EMAIL
 from services.sms_service import TWILIO_AUTH_TOKEN, send_appointment_confirmation_sms
 from config import STORES
@@ -167,6 +168,8 @@ async def voice_respond(request: Request):
             <p><strong>Name:</strong> {escape(str(call['state'].get('name') or 'Unknown'))}</p>
             <p><strong>Callback number:</strong> {escape(number_to_leave)}</p>
             """
+            await run_in_threadpool(order_service.save_inquiry, call["state"].get("name") or "Unknown caller",
+                                    number_to_leave, "", "Asked for a call back.", "phone")
             await run_in_threadpool(send_email, STORE_EMAIL, "Customer Callback Request", store_html)
             reply = "Thank you, I've passed your number along and our team will reach out to you shortly. Is there anything else I can help you with in the meantime?"
         else:
@@ -235,8 +238,12 @@ async def voice_respond(request: Request):
             # Let the caller know what's still needed instead of silently looping.
             nudge = f" I just need your {missing[0].replace('_', ' ')} to finish booking — could you give me that?"
             return _twiml(spoken_reply + nudge, call=call, allow_keypad=_wants_phone(spoken_reply))
-        confirmation_line = await run_in_threadpool(_do_booking, call, caller_number)
-        call["booked"] = True
+        call["booked"], confirmation_line = await run_in_threadpool(_do_booking, call, caller_number)
+        if not call["booked"]:
+            # The AI's own line says it is booked, so leave it out; the caller can pick another time
+            call["state"]["time"] = None
+            call["history"][-1]["content"] = confirmation_line
+            return _twiml(confirmation_line, call=call)
         final_text = f"{spoken_reply} {confirmation_line}"
         call["history"].append({"role": "assistant", "content": confirmation_line})
         return _twiml(final_text, call=call, gather=True)  # keep listening in case they have more requests
@@ -319,8 +326,8 @@ def _strip_json_artifacts(raw: str) -> str:
     return text
 
 
-def _do_booking(call: dict, caller_number: str) -> str:
-    """Book the appointment, text the customer, and email the store. Returns a spoken confirmation line."""
+def _do_booking(call: dict, caller_number: str) -> tuple:
+    """Book the appointment, text the customer, and email the store. Returns (booked, line to say)."""
     s = call["state"]
     name = s.get("name") or "Guest"
     pet_name = s.get("pet_name") or ""
@@ -333,19 +340,20 @@ def _do_booking(call: dict, caller_number: str) -> str:
 
     print(f"[PHONE DEBUG] _do_booking called: store={store!r} date={date!r} time={time!r} phone={phone!r}")
 
+    if not appt_svc.is_valid_slot(store, date, time):
+        print(f"[PHONE DEBUG] _do_booking REJECTED: not a bookable slot store={store!r} date={date!r} time={time!r}")
+        return False, "I'm sorry, I can't book that time. Visits start every half hour, from 11 AM to 7:30 PM. What other time works for you?"
+
     if not appt_svc.has_enough_notice(date, time):
         print(f"[PHONE DEBUG] _do_booking REJECTED: not enough notice for date={date!r} time={time!r}")
-        return "That time is a bit too soon for us to prepare — appointments need at least two hours notice. Please call back with a later time, or walk in directly!"
-
-    if not appt_svc.is_available(store, date, time):
-        print(f"[PHONE DEBUG] _do_booking REJECTED: slot not available store={store!r} date={date!r} time={time!r}")
-        return "It looks like that time slot just got taken. Please call back so we can find another time that works for you!"
+        return False, "That time is a bit too soon for us to prepare — appointments need at least two hours notice. What later time works for you?"
 
     appt_id = appt_svc.book(store, date, time, {
         "name": name, "phone": phone, "email": "", "reason": reason,
-    })
+    }, "phone")
     if not appt_id:
-        return "It looks like that time slot just got taken. Please call back so we can find another time that works for you!"
+        print(f"[PHONE DEBUG] _do_booking REJECTED: slot taken store={store!r} date={date!r} time={time!r}")
+        return False, "It looks like that time slot is already taken. What other time works for you?"
     store_phone = appt_svc.get_store_phone(store)
     print(f"[PHONE DEBUG] booked appt_id={appt_id}, now sending SMS to {phone!r}")
 
@@ -380,7 +388,7 @@ def _do_booking(call: dict, caller_number: str) -> str:
             f"and a text message will be sent shortly."
         )
 
-    return f"{confirmation} Is there anything else I can help you with?"
+    return True, f"{confirmation} Is there anything else I can help you with?"
 
 
 def _sounds_medical(reason: str) -> bool:
