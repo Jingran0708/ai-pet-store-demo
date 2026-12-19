@@ -39,7 +39,7 @@ button.line:hover{background:var(--mint);border-color:var(--green)}
 section{padding:72px 0}
 .pets{display:grid;grid-template-columns:repeat(4,1fr);gap:24px}
 .pet{display:flex;flex-direction:column}
-.photo{aspect-ratio:4/5;border-radius:20px;background:var(--mint);overflow:hidden;margin-bottom:14px}
+.photo{aspect-ratio:5/4;border-radius:20px;background:var(--mint);overflow:hidden;margin-bottom:14px}
 .photo img{width:100%;height:100%;object-fit:cover;display:block}
 .price{font-weight:700;margin:2px 0 6px;font-variant-numeric:tabular-nums}
 .pet p{color:var(--muted);font-size:.95rem;margin-bottom:14px;flex:1}
@@ -111,6 +111,8 @@ footer a{color:inherit}
 
 <script>
 const WIKI={'Ragdoll':'Ragdoll','British Shorthair':'British_Shorthair','Golden Retriever':'Golden_Retriever','Cavalier King Charles':'Cavalier_King_Charles_Spaniel'};
+// Where the head is in each photo, so cropping never cuts it off
+const FOCUS={'Ragdoll':'50% 0%','British Shorthair':'50% 20%','Golden Retriever':'100% 0%','Cavalier King Charles':'0% 50%'};
 const money=n=>'$'+n.toLocaleString('en-CA');
 function el(tag,props,...kids){const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e;}
 function askButton(label,flow,message){
@@ -121,7 +123,7 @@ async function addPhoto(box,breed){
   try{
     const d=await (await fetch('https://en.wikipedia.org/api/rest_v1/page/summary/'+WIKI[breed])).json();
     const src=d.thumbnail&&d.thumbnail.source.replace(/\/\d+px-/,'/500px-');
-    if(src){const img=el('img',{src,alt:breed});img.onerror=()=>img.remove();box.append(img);}
+    if(src){const img=el('img',{src,alt:breed});img.style.objectPosition=FOCUS[breed]||'50% 50%';img.onerror=()=>img.remove();box.append(img);}
   }catch(e){/* keep the plain background */}
 }
 const photos={};   // keep loaded photos when the language changes
