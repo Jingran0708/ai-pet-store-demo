@@ -12,6 +12,7 @@ from typing import Dict, List, Optional, Tuple
 
 from data.loader import products, stores, _load
 from services.inventory import ADAPTER_TYPES, InsufficientStock
+from services.inventory.file_store import LOCK
 from services.pricing_service import calculate_order
 
 _ADAPTERS = None
@@ -50,6 +51,20 @@ def stock_by_store(sku: str) -> Dict[str, int]:
 
 def all_levels() -> Dict[str, Dict[str, int]]:
     return {store: a.get_levels() for store, a in adapters().items()}
+
+
+def set_level(store: str, sku: str, qty: int, was: Optional[int] = None) -> bool:
+    """
+    Set a store's stock of one product (staff correction). `was` is the number staff saw:
+    returns False, changing nothing, if orders have changed it since.
+    """
+    with LOCK:
+        have = adapters()[store].get_level(sku)
+        if was is not None and was != have:
+            return False
+        if qty != have:
+            adapters()[store].adjust({sku: qty - have})
+        return True
 
 
 def reset_all() -> None:
