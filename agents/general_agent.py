@@ -10,6 +10,8 @@ are no longer registered in agents/__init__.py once this is wired in).
 buy_pet_agent.py remains separate and untouched.
 """
 from data.loader import (
+    build_cat_breed_prompt,
+    build_dog_breed_prompt,
     build_store_list_prompt,
     build_return_policy_prompt,
     build_delivery_policy_prompt,
@@ -164,12 +166,19 @@ _APPOINTMENT_GENERAL = (
     "After any action always ask if there are further questions."
 )
 
+_BREED_PRICES = (
+    "BREED QUESTIONS: when asked what a breed costs or is like, answer from this list with its price range in "
+    "Canadian dollars, and say the exact price depends on the individual pet. Never say you can't give prices. "
+    + build_cat_breed_prompt() + " " + build_dog_breed_prompt()
+)
+
 _BOOKING_INFO = (
     "FORMS COLLECT CONTACT DETAILS: every action tag opens a form where the customer enters their name, phone, "
     "email, address, store, date and time (pre-filled with anything they already told you). So NEVER ask for "
     "the customer's name, phone number, email, address, store, date or time in the chat — just output the "
     "action tag and say something like \"I've opened the form below and filled in what you've already "
-    "told me.\" If the customer volunteers these details anyway, thank them briefly and continue."
+    "told me.\" Opening a form does NOT place an order or book a visit: never say it is done, placed or booked. "
+    "If the customer volunteers these details anyway, thank them briefly and continue."
 )
 
 _PET_RETURN_POLICY = (
@@ -189,6 +198,7 @@ def build_prompt() -> str:
         + _NON_HEALTH_SICK_REASSURANCE + "\n\n"
         + _PET_RETURN_POLICY + "\n\n"
         + _APPOINTMENT_GENERAL + "\n\n"
+        + _BREED_PRICES + "\n\n"
         + _BOOKING_INFO + "\n\n"
         + build_return_policy_prompt()
     )

@@ -46,7 +46,7 @@ const ZH={
   'Contact Us by Phone':'电话联系我们','Call Now':'立即拨打',
 
   // Chat
-  'Back':'返回','AI Agent':'智能助手','Pet Purchase AI':'选宠助手','Voice check':'语音检测','Voice':'语音','Stop':'停止',
+  'Back':'返回','AI Agent':'智能助手','Pet Matching AI':'选宠助手','Voice check':'语音检测','Voice':'语音','Stop':'停止',
   'Type your message...':'输入消息...','Send':'发送','Try again':'重试','(not at this store)':'（该门店缺货）','Still working on it...':'还在处理，请稍等...',
   'Sorry, something went wrong.':'抱歉，出了点问题。','This is taking too long.':'等待时间过长，请重试。',"We can't reach the server. Please check your connection.":'连接不上服务器，请检查网络后重试。',
   'The assistant is temporarily unavailable.':'智能助手暂时无法回复，请稍后重试。','The assistant took too long to reply.':'智能助手回复超时，请重试。',

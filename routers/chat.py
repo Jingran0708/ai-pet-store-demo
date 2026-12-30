@@ -131,6 +131,32 @@ def _guard_appointment(session_id: str, reply: str, messages: list, zh: bool = F
             "The store will confirm which pets are there. [ACTION:SHOW_APPT_FORM]")
 
 
+_FORM_TAG = re.compile(r"\[ACTION:(?:PRODUCT_ORDER\|[^\]]*|SHOW_APPT_FORM)\]", re.I)
+_CLAIMS_DONE = re.compile(
+    r"稍等|稍候|已经?(?:成功)?(?:为您|帮您|替您|给您)?(?:成功)?(?:下单|下了?订单|预约|预订|安排|完成|处理|创建|提交|记录了?您的订单)"
+    r"|(?:订单|预约)已经?(?:完成|成功|确认|提交|创建|安排)"
+    r"|one moment|please (?:hold|wait)"
+    r"|(?:\bi've|\bi have|\bhas been|\bhave been|\bis now|\bis all) (?:\w+ )?(?:placed|completed|processed|booked|confirmed|scheduled|arranged|created)", re.I)
+_SENTENCE = re.compile(r"[^。！？!?\n]*?(?:[。！？!?]+|\.(?=\s|$)|\n+|$)")
+
+
+def _say_form_is_next(reply: str, zh: bool = False) -> str:
+    """Opening a form is not an order or a booking yet: drop claims that it's done and say what is left to do."""
+    m = _FORM_TAG.search(reply)
+    if not m:
+        return reply
+    text = _FORM_TAG.sub("", reply)
+    kept = "".join(s for s in _SENTENCE.findall(text) if not _CLAIMS_DONE.search(s))
+    kept = re.sub(r"[ \t]*\n\s*", "\n\n", kept).strip()
+    order = "PRODUCT_ORDER" in m.group(0).upper()
+    if zh:
+        last = "请在下方表格填好信息并付款，付款后订单才算完成。" if order else "请在下方表格选好日期和时间并提交，提交后才算预约成功。"
+    else:
+        last = ("Please fill in the form below and pay to complete your order." if order
+                else "Please pick a date and time in the form below and submit it to confirm your visit.")
+    return f"{kept}{'' if zh or not kept else ' '}{last} {m.group(0)}"
+
+
 # Longest the customer waits for the AI (the page itself gives up after 60 seconds)
 REPLY_TIMEOUT = 40
 MAX_MESSAGES = 40
@@ -247,6 +273,7 @@ async def chat(request: Request):
                 chat_with_tools(full_prompt, messages, agent_tools.TOOLS, handlers), REPLY_TIMEOUT)
             reply = _guard_product_order(session_id, reply, zh)
             reply = _guard_appointment(session_id, reply, messages, zh)
+            reply = _say_form_is_next(reply, zh)
     except RuntimeError as exc:
         raise HTTPException(status_code=502, detail=str(exc))
     except asyncio.TimeoutError:
