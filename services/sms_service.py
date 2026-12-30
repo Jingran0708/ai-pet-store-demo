@@ -5,6 +5,7 @@ Used by the phone agent to confirm appointments to the customer by text
 (email confirmations for phone bookings go to the store, not the customer).
 """
 import os
+from twilio.base.exceptions import TwilioRestException
 from twilio.rest import Client
 
 TWILIO_ACCOUNT_SID  = os.getenv("TWILIO_ACCOUNT_SID", "").strip()
@@ -26,8 +27,10 @@ def send_sms(to_number: str, body: str) -> str:
             body=body,
         )
         return "sent"
+    except TwilioRestException as exc:      # its text contains the phone number, so give the code only
+        return f"failed: Twilio error {exc.code or exc.status}"
     except Exception as exc:
-        return f"failed: {exc}"
+        return f"failed: {type(exc).__name__}"
 
 
 def send_appointment_confirmation_sms(
