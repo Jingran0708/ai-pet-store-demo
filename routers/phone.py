@@ -18,15 +18,17 @@ Twilio webhook flow:
 """
 from html import escape
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from twilio.request_validator import RequestValidator
+import asyncio
 import json
 import re
 
 from agents.phone_agent import build_prompt
 from services.ai_service import chat as ai_chat
 from services import appointment_service as appt_svc
+from services import call_store
 from services import order_service
 from services.email_service import send as send_email, STORE_EMAIL
 from services.sms_service import TWILIO_AUTH_TOKEN, send_appointment_confirmation_sms
@@ -34,9 +36,9 @@ from config import STORES
 
 router = APIRouter()
 
-# All per-call data lives here, keyed by Twilio's CallSid.
-# { call_sid: {"history": [...], "state": {...}, "booked": bool, "last_prompt": str, "noinput_count": int} }
-CALLS: dict = {}
+# Twilio drops the call if we take more than 15 seconds to answer, so the AI gets less than that
+AI_SECONDS = 9
+
 
 async def _from_twilio(request: Request) -> None:
     """Reject webhooks that Twilio did not sign, so strangers can't run up the AI and SMS bill."""
@@ -60,9 +62,10 @@ def _new_call() -> dict:
             "name": None, "pet_name": None, "intent": None, "breed": None,
             "store": None, "date": None, "time": None, "reason": None, "phone": None,
         },
-        "booked": False,
+        "bookings": [],         # visits booked in this call, see _visit()
         "last_prompt": "",
         "noinput_count": 0,
+        "ai_failures": 0,       # in a row
         "awaiting_callback_number": False,
     }
 
@@ -99,32 +102,42 @@ def _twiml(say_text: str, call: dict = None, gather: bool = True, hangup: bool =
 
 
 @router.post("/voice/incoming", dependencies=[Depends(_from_twilio)])
-async def voice_incoming(request: Request):
+async def voice_incoming(request: Request, tasks: BackgroundTasks):
     """First webhook Twilio hits when a call comes in."""
     form = await request.form()
     call_sid = form.get("CallSid", "")
 
     call = _new_call()
-    CALLS[call_sid] = call
+    call_store.remember(call_sid, call)
 
     greeting = "Hi there, thanks for calling Happy Paws Pets! Can I start with your name?"
     call["history"].append({"role": "assistant", "content": greeting})
-    return _twiml(greeting, call=call)
+    response = _twiml(greeting, call=call)
+    tasks.add_task(call_store.save, call_sid, json.dumps(call))
+    tasks.add_task(call_store.forget_old)
+    return response
 
 
 @router.post("/voice/respond", dependencies=[Depends(_from_twilio)])
-async def voice_respond(request: Request):
+async def voice_respond(request: Request, tasks: BackgroundTasks):
     """Called every time Twilio finishes transcribing (or keying in) what the caller said."""
     form = await request.form()
     call_sid = form.get("CallSid", "")
+
+    call = call_store.recall(call_sid) or await run_in_threadpool(call_store.load, call_sid) or _new_call()
+    call_store.remember(call_sid, call)
+
+    response = await _next_turn(call_sid, call, form, tasks)
+    # Runs after Twilio has its answer, so the caller doesn't wait for it
+    tasks.add_task(call_store.save, call_sid, json.dumps(call))
+    return response
+
+
+async def _next_turn(call_sid: str, call: dict, form, tasks: BackgroundTasks) -> Response:
+    """Work out what to say next."""
     caller_number = form.get("From", "")
     user_text = form.get("SpeechResult", "")
     digits = form.get("Digits", "")
-
-    call = CALLS.get(call_sid)
-    if not call:
-        call = _new_call()
-        CALLS[call_sid] = call
 
     # Keypad entry counts as input too — most often used for a phone number.
     if digits and not user_text:
@@ -170,7 +183,7 @@ async def voice_respond(request: Request):
             """
             await run_in_threadpool(order_service.save_inquiry, call["state"].get("name") or "Unknown caller",
                                     number_to_leave, "", "Asked for a call back.", "phone")
-            await run_in_threadpool(send_email, STORE_EMAIL, "Customer Callback Request", store_html)
+            tasks.add_task(send_email, STORE_EMAIL, "Customer Callback Request", store_html)
             reply = "Thank you, I've passed your number along and our team will reach out to you shortly. Is there anything else I can help you with in the meantime?"
         else:
             reply = "No problem — feel free to call back anytime if you'd like to leave a number. Is there anything else I can help you with?"
@@ -179,71 +192,66 @@ async def voice_respond(request: Request):
 
     today_str = appt_svc.store_now().strftime("%A, %B %d, %Y")
     base_prompt = build_prompt(today=today_str)
-    context_note = _build_context_note(call["state"], caller_number, call["booked"])
+    context_note = _build_context_note(call["state"], caller_number, call["bookings"])
     full_prompt = base_prompt + context_note
 
-    try:
-        raw_reply = await ai_chat(full_prompt, call["history"], json_mode=True)
-    except RuntimeError:
-        return _twiml(
-            "I'm having trouble connecting right now. Please call back in a moment, or visit our website. Goodbye!",
-            gather=False, hangup=True,
-        )
-
-    print(f"[PHONE DEBUG] call_sid={call_sid} raw_ai_reply={raw_reply!r}")
-
-    parsed = _parse_ai_json(raw_reply)
-
-    if parsed is None:
-        # Should be rare now that json_mode is enforced server-side, but keep one retry as a safety net.
-        print(f"[PHONE DEBUG] call_sid={call_sid} FAILED TO PARSE JSON — retrying with correction")
-        retry_prompt = full_prompt + (
-            "\n\nYOUR PREVIOUS RESPONSE WAS REJECTED because it was not valid JSON. "
-            f"Your previous response was: {raw_reply!r}. "
-            "Take the same meaning/content as that response, but output it as ONLY the required JSON object "
-            "format described above. No exceptions."
-        )
-        try:
-            raw_reply_retry = await ai_chat(retry_prompt, call["history"], json_mode=True)
-            print(f"[PHONE DEBUG] call_sid={call_sid} retry_raw_ai_reply={raw_reply_retry!r}")
-            parsed = _parse_ai_json(raw_reply_retry)
-        except RuntimeError:
-            parsed = None
+    raw_reply, parsed = await _ask_ai(full_prompt, call["history"])
+    if raw_reply is None:
+        call["ai_failures"] = call.get("ai_failures", 0) + 1
+        if call["ai_failures"] >= 2:
+            return _twiml(
+                "I'm having trouble connecting right now. Please call back in a moment, or visit our website. Goodbye!",
+                gather=False, hangup=True,
+            )
+        reply = "Sorry, I had a little trouble there. Could you say that one more time?"
+        call["history"].append({"role": "assistant", "content": reply})
+        return _twiml(reply, call=call, allow_keypad=bool(digits))
+    call["ai_failures"] = 0
 
     if parsed is None:
-        # Still failed after retry — fall back to plain text so the call doesn't break,
+        # Still not JSON after a retry — fall back to plain text so the call doesn't break,
         # but state/ready_to_book are NOT trusted this turn.
-        print(f"[PHONE DEBUG] call_sid={call_sid} STILL FAILED TO PARSE JSON after retry")
+        print(f"[phone] {call_sid} AI reply was not valid JSON")
         spoken_reply = _strip_json_artifacts(raw_reply)
         ready_to_book = False
     else:
-        spoken_reply = parsed.get("reply", "").strip() or "Sorry, could you say that again?"
-        new_state = parsed.get("state", {})
+        spoken_reply = str(parsed.get("reply") or "").strip() or "Sorry, could you say that again?"
+        new_state = parsed.get("state")
+        if not isinstance(new_state, dict):
+            new_state = {}
         # Merge: keep any previously known field if the AI returned null/missing for it.
         for key in call["state"]:
             incoming = new_state.get(key)
             if incoming:
-                call["state"][key] = incoming
-        ready_to_book = bool(parsed.get("ready_to_book"))
-        print(f"[PHONE DEBUG] call_sid={call_sid} ready_to_book={ready_to_book} state={call['state']}")
+                call["state"][key] = str(incoming)
+        ready_to_book = parsed.get("ready_to_book") is True
 
     call["history"].append({"role": "assistant", "content": spoken_reply})
 
+    # The AI may keep saying "ready" after a booking, so only a different visit counts as a new one
+    visit = _visit(call["state"])
+    if visit in call["bookings"] or (call["bookings"] and not any(visit[1:])):
+        ready_to_book = False
+
     is_closing = "goodbye" in spoken_reply.lower() and not ready_to_book
 
-    if ready_to_book and not call["booked"]:
+    if ready_to_book:
         missing = [f for f in REQUIRED_FOR_BOOKING if not call["state"].get(f)]
         if missing:
-            print(f"[PHONE DEBUG] call_sid={call_sid} ready_to_book=True but MISSING FIELDS: {missing}")
-            # Let the caller know what's still needed instead of silently looping.
-            nudge = f" I just need your {missing[0].replace('_', ' ')} to finish booking — could you give me that?"
-            return _twiml(spoken_reply + nudge, call=call, allow_keypad=_wants_phone(spoken_reply))
-        call["booked"], confirmation_line = await run_in_threadpool(_do_booking, call, caller_number)
-        if not call["booked"]:
+            print(f"[phone] {call_sid} not ready to book, missing: {missing}")
+            # The AI's own line may say it is booked, so ask for what's missing instead
+            nudge = f"I just need your {missing[0]} to finish booking. Could you give me that?"
+            call["history"][-1]["content"] = nudge
+            return _twiml(nudge, call=call, allow_keypad=missing[0] == "phone")
+        booked, confirmation_line = await run_in_threadpool(_do_booking, call, caller_number, tasks)
+        if not booked:
             # The AI's own line says it is booked, so leave it out; the caller can pick another time
             call["state"]["time"] = None
             call["history"][-1]["content"] = confirmation_line
             return _twiml(confirmation_line, call=call)
+        call["bookings"].append(visit)
+        # A second visit needs its own date, time and reason
+        call["state"].update(date=None, time=None, reason=None)
         final_text = f"{spoken_reply} {confirmation_line}"
         call["history"].append({"role": "assistant", "content": confirmation_line})
         return _twiml(final_text, call=call, gather=True)  # keep listening in case they have more requests
@@ -252,6 +260,37 @@ async def voice_respond(request: Request):
         return _twiml(spoken_reply, call=call, gather=False, hangup=True)
 
     return _twiml(spoken_reply, call=call, allow_keypad=_wants_phone(spoken_reply))
+
+
+def _visit(state: dict) -> list:
+    """What makes two bookings the same visit. A list, so it survives being saved as JSON."""
+    return [state.get("store"), state.get("date"), state.get("time")]
+
+
+async def _ask_ai(prompt: str, history: list) -> tuple:
+    """Returns (raw reply, parsed reply). (None, None) if the AI didn't answer in time."""
+    raw = None
+
+    async def ask():
+        nonlocal raw
+        raw = await ai_chat(prompt, history, json_mode=True)
+        parsed = _parse_ai_json(raw)
+        if parsed is None:
+            # Should be rare now that json_mode is enforced server-side, but keep one retry as a safety net.
+            parsed = _parse_ai_json(await ai_chat(prompt + (
+                "\n\nYOUR PREVIOUS RESPONSE WAS REJECTED because it was not valid JSON. "
+                f"Your previous response was: {raw!r}. "
+                "Take the same meaning/content as that response, but output it as ONLY the required JSON object "
+                "format described above. No exceptions."
+            ), history, json_mode=True))
+        return parsed
+
+    try:
+        parsed = await asyncio.wait_for(ask(), AI_SECONDS)
+        return raw, parsed
+    except (RuntimeError, asyncio.TimeoutError) as exc:
+        print(f"[phone] AI did not answer: {type(exc).__name__}")
+        return raw, None
 
 
 def _wants_phone(spoken_reply: str) -> bool:
@@ -273,16 +312,18 @@ def _wants_live_agent(user_text: str) -> bool:
     return any(p in lower for p in phrases)
 
 
-def _build_context_note(state: dict, caller_number: str, already_booked: bool) -> str:
+def _build_context_note(state: dict, caller_number: str, bookings: list) -> str:
     """Tells the AI the current known state and caller's number, as ground truth to carry forward."""
     lines = ["\n\nCURRENT STATE (carry every non-null field forward unchanged unless corrected):"]
     lines.append(json.dumps(state))
     if caller_number:
         lines.append(f"\ncaller_number (the number they're calling from): {caller_number}")
-    if already_booked:
+    if bookings:
         lines.append(
-            "\nNOTE: an appointment was already booked earlier in this call. If the caller wants something "
-            "else now, help them, and only set ready_to_book true again if they want a NEW appointment."
+            f"\nNOTE: already booked in this call [store, date, time]: {json.dumps(bookings)}. If the caller wants "
+            "something else now, help them, and only set ready_to_book true again if they want an ADDITIONAL "
+            "appointment and have confirmed its date, time and reason. You cannot change or cancel a booking: "
+            "for that, ask them to call the store directly, and keep ready_to_book false."
         )
     lines.append(
         "\n\nREMINDER — YOUR ENTIRE RESPONSE MUST BE ONE JSON OBJECT, NOTHING ELSE. "
@@ -295,6 +336,11 @@ def _build_context_note(state: dict, caller_number: str, already_booked: bool) -
 
 def _parse_ai_json(raw: str):
     """Extract and parse the JSON object the AI was instructed to return. Returns None if invalid."""
+    parsed = _load_json(raw)
+    return parsed if isinstance(parsed, dict) else None
+
+
+def _load_json(raw: str):
     text = raw.strip()
     # Strip markdown code fences if the model added them despite instructions.
     text = re.sub(r"^```(?:json)?\s*", "", text)
@@ -326,8 +372,8 @@ def _strip_json_artifacts(raw: str) -> str:
     return text
 
 
-def _do_booking(call: dict, caller_number: str) -> tuple:
-    """Book the appointment, text the customer, and email the store. Returns (booked, line to say)."""
+def _do_booking(call: dict, caller_number: str, tasks: BackgroundTasks) -> tuple:
+    """Book the appointment. The text and email go out afterwards. Returns (booked, line to say)."""
     s = call["state"]
     name = s.get("name") or "Guest"
     pet_name = s.get("pet_name") or ""
@@ -338,29 +384,26 @@ def _do_booking(call: dict, caller_number: str) -> tuple:
     base_reason = s.get("reason") or "General visit"
     reason = f"{base_reason} (Pet: {pet_name})" if pet_name else base_reason
 
-    print(f"[PHONE DEBUG] _do_booking called: store={store!r} date={date!r} time={time!r} phone={phone!r}")
-
     if not appt_svc.is_valid_slot(store, date, time):
-        print(f"[PHONE DEBUG] _do_booking REJECTED: not a bookable slot store={store!r} date={date!r} time={time!r}")
+        print(f"[phone] not a bookable slot: {store!r} {date!r} {time!r}")
         return False, "I'm sorry, I can't book that time. Visits start every half hour, from 11 AM to 7:30 PM. What other time works for you?"
 
     if not appt_svc.has_enough_notice(date, time):
-        print(f"[PHONE DEBUG] _do_booking REJECTED: not enough notice for date={date!r} time={time!r}")
+        print(f"[phone] not enough notice: {date!r} {time!r}")
         return False, "That time is a bit too soon for us to prepare — appointments need at least two hours notice. What later time works for you?"
 
-    appt_id = appt_svc.book(store, date, time, {
-        "name": name, "phone": phone, "email": "", "reason": reason,
-    }, "phone")
+    try:
+        appt_id = appt_svc.book(store, date, time, {
+            "name": name, "phone": phone, "email": "", "reason": reason,
+        }, "phone")
+    except Exception as exc:        # its text can contain customer details
+        print(f"[phone] booking could not be saved: {type(exc).__name__}")
+        return False, "I'm sorry, I couldn't save that booking just now. What time would you like me to try again for?"
     if not appt_id:
-        print(f"[PHONE DEBUG] _do_booking REJECTED: slot taken store={store!r} date={date!r} time={time!r}")
+        print(f"[phone] slot taken: {store!r} {date!r} {time!r}")
         return False, "It looks like that time slot is already taken. What other time works for you?"
     store_phone = appt_svc.get_store_phone(store)
-    print(f"[PHONE DEBUG] booked appt_id={appt_id}, now sending SMS to {phone!r}")
-
-    sms_result = send_appointment_confirmation_sms(
-        name=name, appt_id=appt_id, store=store, date=date, time=time, to_number=phone,
-    )
-    print(f"[PHONE DEBUG] SMS result: {sms_result!r}")
+    print(f"[phone] booked {appt_id}")
 
     store_html = f"""
     <h2>New Phone Appointment Booking</h2>
@@ -373,8 +416,8 @@ def _do_booking(call: dict, caller_number: str) -> tuple:
     <p><strong>Time:</strong> {escape(str(time))}</p>
     <p><strong>Reason:</strong> {escape(str(reason))}</p>
     """
-    email_result = send_email(STORE_EMAIL, f"Phone Booking Confirmed - {appt_id}", store_html)
-    print(f"[PHONE DEBUG] Email result: {email_result!r}")
+    tasks.add_task(_notify, appt_id, store_html, dict(
+        name=name, appt_id=appt_id, store=store, date=date, time=time, to_number=phone))
 
     is_medical_concern = s.get("intent") == "aftersale" and _sounds_medical(reason)
     if is_medical_concern:
@@ -389,6 +432,12 @@ def _do_booking(call: dict, caller_number: str) -> tuple:
         )
 
     return True, f"{confirmation} Is there anything else I can help you with?"
+
+
+def _notify(appt_id: str, store_html: str, sms: dict) -> None:
+    """Text the customer and email the store. One failing doesn't stop the other."""
+    print(f"[phone] {appt_id} text: {send_appointment_confirmation_sms(**sms)}")
+    print(f"[phone] {appt_id} email: {send_email(STORE_EMAIL, f'Phone Booking Confirmed - {appt_id}', store_html)}")
 
 
 def _sounds_medical(reason: str) -> bool:

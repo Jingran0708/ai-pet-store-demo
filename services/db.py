@@ -20,6 +20,8 @@ def _make_engine():
     url = os.getenv("DATABASE_URL", "").strip()
     if not url:
         return create_engine(f"sqlite:///{_LOCAL_FILE.as_posix()}")
+    if url.startswith("sqlite"):       # another local file, e.g. for tests
+        return create_engine(url)
     for prefix in ("postgres://", "postgresql://"):
         if url.startswith(prefix):
             url = "postgresql+psycopg://" + url[len(prefix):]
@@ -98,6 +100,14 @@ admin_sessions = Table(
     Column("token_hash", String(64), primary_key=True),
     Column("owner", String(64), nullable=False),                   # hash of the login details it was made with
     Column("expires_at", String(32), nullable=False),
+)
+
+# Phone calls in progress, so a restart doesn't lose the conversation (see services/call_store.py)
+phone_calls = Table(
+    "phone_calls", metadata,
+    Column("call_sid", String(64), primary_key=True),
+    Column("data", Text, nullable=False),                          # JSON
+    Column("updated_at", Integer, nullable=False, index=True),     # unix time
 )
 
 metadata.create_all(engine)
