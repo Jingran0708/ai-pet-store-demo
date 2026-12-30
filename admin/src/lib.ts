@@ -15,6 +15,12 @@ export function saveLang(next: Lang) {
 }
 export const t = (zh: string, en: string) => (lang === 'zh' ? zh : en)
 
+/** Where an order was placed */
+export type Source = 'agent' | 'web' | 'store'
+export const SOURCES: Source[] = ['agent', 'web', 'store']
+export const sourceName = (s: Source) =>
+  ({ agent: t('WagReply 聊天', 'WagReply chat'), web: t('网页下单', 'Website'), store: t('门店下单', 'In store') })[s]
+
 // The server answers in English; these are the messages staff can run into
 const SERVER_ZH: Record<string, string> = {
   'Wrong email or password.': '邮箱或密码不对。',
@@ -25,6 +31,10 @@ const SERVER_ZH: Record<string, string> = {
   'Please enter a name, and a valid email if you add one.': '请填写姓名；如果填了邮箱，请确认格式正确。',
   'This was just changed somewhere else. Please refresh.': '这条记录刚刚在别处被改过，请刷新后再操作。',
   'The stock just changed, probably because of an order. Please check the new number.': '库存刚刚变了，可能是有人下单。请核对新的数量。',
+  "Please choose a store, order type and a date that isn't in the future.": '请选择门店、下单方式和日期，日期不能是将来。',
+  'Please enter a valid email address.': '邮箱格式不对。',
+  'Please check the items, quantities and prices.': '请检查商品、数量和价格。',
+  "This store doesn't have enough stock for these items.": '这家门店的库存不够。',
   'Please enter a whole number from 0 to 9999.': '请输入 0 到 9999 的整数。',
   "This change isn't possible.": '不能这样修改。',
 }

@@ -2,16 +2,17 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Appointments } from './Appointments'
 import { Inquiries } from './Inquiries'
 import { Orders } from './Orders'
+import { Sales } from './Sales'
 import { Stock } from './Stock'
 import { api, ApiError, getLang, saveLang, t, useLoad, type Lang } from './lib'
 
 export interface Overview {
-  today: number; upcoming: number; new_orders: number; open_inquiries: number; low_stock: number
+  today: number; upcoming: number; new_orders: number; open_inquiries: number; low_stock: number; week_orders: number
   date: string; permanent: boolean; stores: string[]
 }
 
-type Tab = 'appointments' | 'orders' | 'inquiries' | 'stock'
-const TABS: Tab[] = ['appointments', 'orders', 'inquiries', 'stock']
+type Tab = 'appointments' | 'orders' | 'sales' | 'inquiries' | 'stock'
+const TABS: Tab[] = ['appointments', 'orders', 'sales', 'inquiries', 'stock']
 const tabFromUrl = (): Tab => TABS.find(x => x === location.hash.slice(1)) ?? 'appointments'
 
 export function App() {
@@ -83,6 +84,7 @@ function Dashboard({ langButton, onSignOut }: { langButton: ReactNode; onSignOut
   const tabs: Record<Tab, [string, number | undefined, string]> = {
     appointments: [t('预约', 'Bookings'), data?.today, t('今天到店', 'visiting today')],
     orders: [t('订单', 'Orders'), data?.new_orders, t('新订单', 'new')],
+    sales: [t('销售', 'Sales'), data?.week_orders, t('近 7 天订单', 'orders in 7 days')],
     inquiries: [t('咨询', 'Inquiries'), data?.open_inquiries, t('待回复', 'waiting for a reply')],
     stock: [t('库存', 'Stock'), data?.low_stock, t('快缺货', 'running low')],
   }
@@ -112,7 +114,8 @@ function Dashboard({ langButton, onSignOut }: { langButton: ReactNode; onSignOut
             'No permanent database is connected: appointments, orders and inquiries are erased whenever the site restarts or updates.')}</p>
         )}
         {tab === 'appointments' && <Appointments stores={stores} today={data?.date ?? ''} onChange={reload} />}
-        {tab === 'orders' && <Orders stores={stores} onChange={reload} />}
+        {tab === 'orders' && <Orders stores={stores} today={data?.date ?? ''} onChange={reload} />}
+        {tab === 'sales' && <Sales stores={stores} />}
         {tab === 'inquiries' && <Inquiries onChange={reload} />}
         {tab === 'stock' && <Stock onChange={reload} />}
       </main>

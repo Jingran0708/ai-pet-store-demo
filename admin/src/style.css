@@ -33,7 +33,7 @@ label.check input{width:20px;min-height:20px;accent-color:var(--green)}
 .signin{width:min(380px,calc(100vw - 48px));display:grid;gap:18px}
 
 header{background:var(--mint);padding-top:12px}
-nav{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:10px}
+nav{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin-top:10px}
 nav a{display:grid;padding:12px 16px 14px;border-radius:12px 12px 0 0;color:var(--ink);text-decoration:none}
 nav a:hover{background:#D3E6DB}
 nav a[aria-current]{background:#fff}
@@ -88,7 +88,42 @@ dialog form{display:grid;gap:14px}
 dialog .end{margin-top:12px}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 
+.status.demo{background:#ECEFED;color:var(--muted)}
+label.type{display:flex;align-items:center;gap:8px;font-weight:400;color:var(--muted);font-size:.9375rem}
+label.type select{width:auto;min-height:36px;padding:4px 8px;color:var(--ink)}
+fieldset{display:grid;gap:10px;margin:0;padding:0;border:0}
+legend{padding:0;margin-bottom:6px;font-weight:600}
+.item{display:grid;grid-template-columns:minmax(0,1fr) 76px auto;gap:8px}
+.item .pair{grid-column:1/-1}
+
+.key{--c:#2F8F62;background:var(--c)}.key.web{--c:#3B6FD0}.key.store{--c:#E08A00}
+.types .key,.tip .key{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:8px;vertical-align:-1px}
+.types,.numbers{font-variant-numeric:tabular-nums}
+.numbers td .muted{display:block}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:24px}
+.tiles div{display:grid;align-content:start}
+.tiles strong{font-size:2rem;line-height:1.25}
+.charts{display:grid;grid-template-columns:1fr 1fr;gap:32px}
+figure{margin:0}
+figcaption{font-weight:700;margin-bottom:18px}
+.plot{position:relative;height:270px}
+.grid{position:absolute;inset:0 0 30px 0}
+.grid span{position:absolute;left:0;right:0;height:0;font-size:.8125rem;line-height:0;color:var(--muted);font-variant-numeric:tabular-nums}
+.grid span::after{content:'';position:absolute;left:56px;right:0;top:0;border-top:1px solid #E7EDE9}
+.columns{position:absolute;inset:0 0 0 56px;display:flex}
+.column{position:relative;flex:1;padding-bottom:30px;display:flex;justify-content:center;outline-offset:-3px}
+.column.active{background:linear-gradient(rgba(47,107,79,.09),rgba(47,107,79,.09)) top/100% calc(100% - 30px) no-repeat}
+.stack{height:100%;width:70%;max-width:24px;display:flex;flex-direction:column;justify-content:flex-end}
+.stack i{flex:none;border-bottom:2px solid #fff;background-clip:padding-box}
+.stack i:first-child{border-radius:4px 4px 0 0}.stack i:last-child{border-bottom:0}
+.date{position:absolute;bottom:4px;font-size:.8125rem;color:var(--muted);white-space:nowrap}
+.tip{position:absolute;top:0;z-index:2;width:210px;padding:10px 12px;border-radius:10px;background:#fff;box-shadow:0 4px 18px rgba(0,0,0,.2);font-size:.875rem;pointer-events:none}
+.tip div{display:flex;justify-content:space-between;gap:10px}
+.tip b{font-variant-numeric:tabular-nums}
+
+@media(max-width:960px){.charts{grid-template-columns:1fr}}
 @media(max-width:720px){
+  .tiles{grid-template-columns:1fr 1fr;gap:16px}.tiles strong{font-size:1.5rem}
   .wrap{padding-inline:16px}
   nav.wrap{padding-inline:8px}
   nav a{padding:10px 4px 12px;text-align:center}.tab-name{font-size:.875rem}

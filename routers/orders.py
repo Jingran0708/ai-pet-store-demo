@@ -136,6 +136,7 @@ async def place_order(request: Request):
     try:
         order_id = await run_in_threadpool(
             order_service.create, saved_lines, stock_items, pricing["total"],
+            source="agent" if body.get("source") == "agent" else "web",      # the chat says so itself
             kind="pet" if kind == "pet" else "product", name=name, phone=phone, email=email, method=method, store=store,
             address=address if method == "delivery" else "", scheduled=pickup_time if method == "pickup" else delivery_time)
     except Exception:

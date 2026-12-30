@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from sqlalchemy import (
-    Column, Integer, MetaData, String, Table, Text, create_engine,
+    Column, Integer, MetaData, String, Table, Text, create_engine, inspect, text,
 )
 
 _LOCAL_FILE = Path(__file__).resolve().parents[1] / "data" / "app.db"
@@ -66,10 +66,13 @@ orders = Table(
     Column("address", Text, nullable=False, default=""),
     Column("scheduled", String(200), nullable=False, default=""),
     Column("total_cents", Integer, nullable=False),
-    Column("payment_id", String(200), nullable=False, default=""),  # empty = simulated payment
+    Column("payment_id", String(200), nullable=False, default=""),  # empty = simulated payment, 'staff' = entered by staff
     Column("status", String(20), nullable=False),                  # paying | new | ready | completed | cancelled
     Column("note", Text, nullable=False, default=""),
     Column("created_at", String(32), nullable=False, index=True),
+    # Where the order was placed: agent (WagReply chat) | web (the store's own checkout) | store (in person)
+    Column("source", String(20), nullable=False, server_default="agent"),
+    Column("demo", Integer, nullable=False, server_default="0"),   # 1 = sample order for presentations
 )
 
 inquiries = Table(
@@ -101,6 +104,19 @@ admin_sessions = Table(
 )
 
 metadata.create_all(engine)
+
+
+def _add_new_columns() -> None:
+    """create_all() never changes a table that already exists, so add columns introduced later."""
+    have = {c["name"] for c in inspect(engine).get_columns("orders")}
+    with engine.begin() as db:
+        if "source" not in have:      # every order before this column came from the chat
+            db.execute(text("ALTER TABLE orders ADD COLUMN source VARCHAR(20) NOT NULL DEFAULT 'agent'"))
+        if "demo" not in have:
+            db.execute(text("ALTER TABLE orders ADD COLUMN demo INTEGER NOT NULL DEFAULT 0"))
+
+
+_add_new_columns()
 
 
 def utc_now() -> str:

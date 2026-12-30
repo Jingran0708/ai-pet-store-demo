@@ -18,9 +18,9 @@ export function Filters<V extends string>({ views, view, onView, stores, store, 
           {stores.map(s => <option key={s} value={s}>{shortStore(s)}</option>)}
         </select>
       )}
+      {children}
       <input type="search" value={q} onChange={e => onSearch(e.target.value)}
         placeholder={t('搜索姓名、电话、编号', 'Search name, phone, ID')} aria-label={t('搜索', 'Search')} />
-      {children}
     </div>
   )
 }

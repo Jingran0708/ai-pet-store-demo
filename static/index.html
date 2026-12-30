@@ -1288,7 +1288,7 @@ async function submitOrder(item,itemPrice,method,isPet){
   try{sourceId=await getSquareToken();}catch(err){alert(t(err.message));resetBtn();return;}
   btn.innerHTML='<i class="ti ti-loader"></i> Processing payment...';
   try{
-    const data=await api('/order',{kind:'pet',name,phone,email,item,item_price:ip,addons:addons.map(a=>({sku:a.sku})),method,address,pickup_store:pickupStore,pickup_time:pickupTime,delivery_time:deliveryTime,source_id:sourceId,is_gta:isGta},60);
+    const data=await api('/order',{source:'agent',kind:'pet',name,phone,email,item,item_price:ip,addons:addons.map(a=>({sku:a.sku})),method,address,pickup_store:pickupStore,pickup_time:pickupTime,delivery_time:deliveryTime,source_id:sourceId,is_gta:isGta},60);
     if(!data.success){alert(t(data.error||'Payment failed. Please try again.'));resetBtn();return;}
     document.getElementById('action-area').innerHTML='';
     const sub=method==='pickup'
@@ -1402,7 +1402,7 @@ async function submitProductOrder(){
   try{sourceId=await getSquareToken();}catch(err){alert(t(err.message));resetBtn();return;}
   btn.innerHTML='<i class="ti ti-loader"></i> Processing payment...';
   try{
-    const data=await api('/order',{kind:'product',name,phone,email,items:q.items,method,address,pickup_store:pickupStore,pickup_time:pickupTime,source_id:sourceId},60);
+    const data=await api('/order',{source:'agent',kind:'product',name,phone,email,items:q.items,method,address,pickup_store:pickupStore,pickup_time:pickupTime,source_id:sourceId},60);
     if(!data.success){alert(t(data.error||'Payment failed. Please try again.'));resetBtn();return;}
     document.getElementById('action-area').innerHTML='';
     const sub=isPickup

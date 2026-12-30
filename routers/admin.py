@@ -17,12 +17,15 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from sqlalchemy import delete, func, insert, or_, select, update
 
+from config import HST_RATE
 from data.loader import products
 from services import appointment_service as appt_svc
 from services import inventory_service as inv
+from services import order_service
 from services.db import PERMANENT, admin_sessions, appointments, engine, inquiries, orders, utc_now
 from services.email_service import send_appointment_update
 from services.guard import field, json_body, rate_limit, valid_email
+from services.pricing_service import calculate_order
 
 router = APIRouter(prefix="/admin")
 
@@ -154,6 +157,8 @@ def overview():
             "new_orders": count(orders, orders.c.status == "new"),
             "open_inquiries": count(inquiries, inquiries.c.status == "open"),
         }
+    week = order_service.sales(7, 1, appt_svc.store_now())["buckets"]
+    data["week_orders"] = sum(day[s]["orders"] for day in week for s in order_service.SOURCES)
     data["low_stock"] = sum(1 for levels in inv.all_levels().values()
                             for sku, qty in levels.items() if sku in products() and qty <= LOW_STOCK)
     return {**data, "date": today, "permanent": PERMANENT, "stores": inv.store_names()}
@@ -258,7 +263,7 @@ _ORDER_STEPS = {
 
 
 @api.get("/orders")
-def list_orders(view: str = "open", store: str = "", q: str = ""):
+def list_orders(view: str = "open", store: str = "", q: str = "", source: str = ""):
     t = orders
     where = {
         "open": [t.c.status.in_(("paying", "new", "ready"))],
@@ -269,8 +274,76 @@ def list_orders(view: str = "open", store: str = "", q: str = ""):
         where.append(t.c.store == store)
     if q.strip():
         where.append(_search(t, q.strip()[:100], ("name", "phone", "email", "code", "lines", "address")))
+    if source:
+        where.append(t.c.source == source)
     found = _list(t, where, [t.c.created_at.desc(), t.c.id.desc()])
     return {**found, "rows": [_order(r) for r in found["rows"]]}
+
+
+@api.post("/orders")
+async def add_order(request: Request):
+    """An order staff enter themselves, usually a sale in the store."""
+    body = await json_body(request)
+    return await run_in_threadpool(_add_order, body)
+
+
+def _add_order(body: dict) -> dict:
+    name, phone, email, store, date, source = (
+        field(body, k) for k in ("name", "phone", "email", "store", "date", "source"))
+    now = appt_svc.store_now()
+    try:
+        day = datetime.strptime(date, "%Y-%m-%d")
+    except ValueError:
+        day = None
+    if store not in inv.store_names() or source not in order_service.SOURCES or not day or not (
+            now - timedelta(days=3 * 366) < day <= now):
+        raise HTTPException(400, "Please choose a store, order type and a date that isn't in the future.")
+    if email and not valid_email(email):
+        raise HTTPException(400, "Please enter a valid email address.")
+
+    lines, wanted = [], {}
+    for item in (body["items"] if isinstance(body.get("items"), list) else [])[:20]:
+        item = item if isinstance(item, dict) else {}
+        qty, sku, label, price = item.get("qty"), field(item, "sku"), field(item, "name"), item.get("price")
+        if type(qty) is not int or not 1 <= qty <= 99:
+            raise HTTPException(400, "Please check the items, quantities and prices.")
+        if sku in products():
+            wanted[sku] = wanted.get(sku, 0) + qty
+            lines += [{"name": l["name"], "name_zh": l["name_zh"], "qty": qty, "price": l["line_total"]}
+                      for l in inv.price_lines([{"sku": sku, "qty": qty}])]
+        elif label and type(price) in (int, float) and 0 < price <= 20000:      # a pet, a service, ...
+            lines.append({"name": label, "qty": qty, "price": round(price * qty, 2)})
+        else:
+            raise HTTPException(400, "Please check the items, quantities and prices.")
+    if not lines:
+        raise HTTPException(400, "Please check the items, quantities and prices.")
+
+    stock_items = [{"sku": s, "qty": n} for s, n in wanted.items()] if body.get("deduct") is True else []
+    try:
+        inv.reserve(store, stock_items)
+    except inv.InsufficientStock:
+        raise HTTPException(409, "This store doesn't have enough stock for these items.")
+    try:
+        code = order_service.create(
+            lines, stock_items, calculate_order(sum(l["price"] for l in lines), [], "pickup")["total"],
+            kind="product", name=name or "Walk-in", phone=phone, email=email, method="pickup", store=store,
+            address="", scheduled="", source=source, payment_id="staff",
+            status="new" if body.get("status") == "new" else "completed", note=field(body, "note", 2000),
+            created_at=utc_now() if day.date() == now.date() else order_service.store_to_utc(day.replace(hour=12)))
+    except Exception:
+        inv.release(store, stock_items)
+        raise
+    return {"code": code}
+
+
+@api.post("/orders/demo")
+def add_demo_orders():
+    return {"count": order_service.add_demo(appt_svc.store_now())}
+
+
+@api.delete("/orders/demo")
+def remove_demo_orders():
+    return {"count": order_service.remove_demo()}
 
 
 @api.patch("/orders/{row_id}")
@@ -283,6 +356,10 @@ def _change_order(row_id: int, body: dict) -> dict:
     row = _get(orders, row_id)
     if "note" in body:
         _change(orders, row, {"note": field(body, "note", 2000)})
+    if "source" in body:
+        if body["source"] not in order_service.SOURCES:
+            raise HTTPException(400, "This change isn't possible.")
+        _change(orders, row, {"source": body["source"]})
     status = field(body, "status")
     if status and status != row["status"]:
         if status not in _ORDER_STEPS[row["status"]]:
@@ -291,6 +368,15 @@ def _change_order(row_id: int, body: dict) -> dict:
         if status == "cancelled":
             inv.release(row["store"], json.loads(row["stock_items"]))
     return {"row": _order(_get(orders, row_id))}
+
+
+# ── Sales ─────────────────────────────────────────────────────────────────────
+
+@api.get("/sales")
+def sales(days: int = 30, store: str = ""):
+    if days not in (7, 30, 91):
+        raise HTTPException(400, "Invalid request.")
+    return order_service.sales(days, 7 if days == 91 else 1, appt_svc.store_now(), store)
 
 
 # ── Inquiries ─────────────────────────────────────────────────────────────────
@@ -326,6 +412,7 @@ def stock():
     return {
         "stores": list(levels),
         "low": LOW_STOCK,
+        "tax_rate": HST_RATE,
         "products": [
             {"sku": sku, "name": p["name"], "name_zh": p.get("name_zh", ""), "price": p["price"],
              "category": p["category"], "stock": {s: lv.get(sku) for s, lv in levels.items()}}
