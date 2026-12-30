@@ -118,6 +118,12 @@ def resolve_sku(token: str) -> Optional[str]:
         if t and t == p.get("name_zh"):
             return sku
     q = _words(t)
+    # Customers shorten Chinese names ('皇家幼猫粮' for '皇家幼猫干粮 2kg'): accept one if a single product fits
+    chars = set(re.findall(r"[\u4e00-\u9fff]", t))
+    if len(chars) >= 2:
+        fits = [sku for sku, p in products().items()
+                if chars <= set(p.get("name_zh", "")) and set(q) <= set(_words(p.get("name_zh", "")))]
+        return fits[0] if len(fits) == 1 else None
     scored = []
     for sku, p in products().items():
         name = set(_words(p["name"]))
