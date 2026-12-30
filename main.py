@@ -39,6 +39,8 @@ async def protect(request: Request, call_next):
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    # Browsers check for a newer version each time, so text and translations never get out of step
+    response.headers.setdefault("Cache-Control", "no-cache")
     if request.url.path.startswith("/admin"):
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
