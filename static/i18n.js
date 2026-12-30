@@ -41,7 +41,7 @@ const ZH={
 
   // Start screen
   'Happy Paws Pet Store':'Happy Paws 宠物店',"Toronto's AI-powered pet service platform":'多伦多智能宠物服务平台',
-  'Buy a Pet':'挑选宠物','Find your perfect companion with AI guidance. Cats, dogs, and more.':'智能助手帮您找到合适的猫咪或狗狗。',
+  'Find Your Pet':'挑选宠物','Find your perfect companion with AI guidance. Cats, dogs, and more.':'智能助手帮您找到合适的猫咪或狗狗。',
   'Appointments & Support':'预约与售后','Book a visit, ask about products, or get after-sales help — all in one chat.':'预约到店、咨询商品、售后服务，一个对话全搞定。',
   'Contact Us by Phone':'电话联系我们','Call Now':'立即拨打',
 
