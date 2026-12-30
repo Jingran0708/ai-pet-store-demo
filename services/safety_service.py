@@ -82,7 +82,12 @@ def classify(user_text: str) -> dict:
 
 # ── Pre-built safe responses (bypass AI for high severity) ────────────────────
 
-def build_emergency_response() -> str:
+def build_emergency_response(zh: bool = False) -> str:
+    if zh:
+        return (
+            "听到这个情况我很担心，这可能是紧急情况。请不要等待，立刻联系离您最近的宠物急诊医院。\n\n"
+            "如果需要门店同事协助，可以点击下方按钮留言。 [ACTION:ESCALATE]"
+        )
     return (
         "I'm very concerned about what you've described. "
         "This sounds like it could be a veterinary emergency — "

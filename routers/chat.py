@@ -4,7 +4,8 @@ POST /chat
 
 Flow:
 1. Resolve or create session
-2. If flow == "diagnose": run safety classification BEFORE calling AI
+2. Safety classification BEFORE calling AI. Emergencies are caught in every flow;
+   the other levels apply to flow == "diagnose" only
    - emergency/urgent  → return pre-built safe response, no AI call
    - blocked topic     → return refusal, no AI call
    - monitor/routine   → inject safety disclaimer into prompt, call AI normally
@@ -19,6 +20,7 @@ import asyncio
 from fastapi import APIRouter, Depends, Request, HTTPException
 from agents import REGISTRY, get_prompt
 from agents.language import is_chinese, language_rules
+from data.loader import cat_breeds, dog_breeds
 from services.extract_service import extract_facts
 from services.ai_service import chat as ai_chat, chat_with_tools
 from services import agent_tools
@@ -92,6 +94,43 @@ def _guard_product_order(session_id: str, reply: str, zh: bool = False) -> str:
     return reply
 
 
+_PROMISES_FORM = re.compile(r"预约表[格单]|appointment form|(?:open|opened|opening) (?:up )?the form", re.I)
+_SAYS_NO_PET = re.compile(r"没有.{0,20}(?:库存|现货)|(?:缺货|售罄)|out of stock|sold out|not in stock|(?:don't|do not) have", re.I)
+
+
+def _names_breed(messages: list) -> bool:
+    said = " ".join(m["content"] for m in messages if m["role"] == "user").lower()
+    return any(n and n.lower() in said
+               for name, b in {**cat_breeds(), **dog_breeds()}.items()
+               for n in (name, b.get("name_zh", ""), *b.get("aliases_zh", [])))
+
+
+def _guard_appointment(session_id: str, reply: str, messages: list, zh: bool = False) -> str:
+    """
+    Make visit bookings reliable:
+      - the AI says it is opening the form but forgets the tag: add it
+      - the customer wants to visit and named a breed or a time, but the AI asks another
+        question or claims the pet is out of stock (it can't know): open the form anyway
+    """
+    state = sess.get_session(session_id)
+    if not state or "[ACTION:" in reply:
+        return reply
+    if _PROMISES_FORM.search(reply):
+        print("[guard] added missing appointment form")
+        return reply + " [ACTION:SHOW_APPT_FORM]"
+    c = state["collected"]
+    if (state["stage"] == "booking" or c.get("symptoms") or c.get("product_name") or not c.get("visit_reason")
+            or not (c.get("preferred_time") or _names_breed(messages))):
+        return reply
+    if not (_SAYS_NO_PET.search(reply) or reply.rstrip().endswith(("?", "？"))):
+        return reply
+    print("[guard] opening appointment form")
+    if zh:
+        return "好的，预约表格已经在下方打开，您可以选择门店、日期和时间。具体有哪些宠物在店，门店会跟您确认。 [ACTION:SHOW_APPT_FORM]"
+    return ("Happy to arrange that! I've opened the form below, where you can pick the store, date and time. "
+            "The store will confirm which pets are there. [ACTION:SHOW_APPT_FORM]")
+
+
 # Longest the customer waits for the AI (the page itself gives up after 60 seconds)
 REPLY_TIMEOUT = 40
 MAX_MESSAGES = 40
@@ -124,12 +163,12 @@ async def chat(request: Request):
         state      = sess.create_session(flow)
         session_id = state["session_id"]
 
-    # ── 2. Safety check (diagnose flow only) ───────────────────────────────────
+    # ── 2. Safety check ────────────────────────────────────────────────────────
     safety_injection = ""
     pre_built_reply  = None
 
-    if flow == "diagnose" and user_text:
-        classification = safety.classify(user_text)
+    classification = safety.classify(user_text)
+    if flow == "diagnose" or classification["severity"] == "emergency":
         severity       = classification["severity"]
         matched        = classification["matched_keywords"]
 
@@ -141,7 +180,7 @@ async def chat(request: Request):
             response_type  = "pending",
         )
 
-        if classification["blocked_topic"]:
+        if classification["blocked_topic"] and severity != "emergency":
             # Refuse immediately — no AI call
             pre_built_reply = safety.build_blocked_topic_response()
             event["response_type"] = "blocked"
@@ -149,7 +188,7 @@ async def chat(request: Request):
 
         elif severity == "emergency":
             # Bypass AI entirely — return emergency response
-            pre_built_reply = safety.build_emergency_response()
+            pre_built_reply = safety.build_emergency_response(zh)
             event["response_type"] = "pre_built"
             sess.log_safety_event(session_id, event)
             sess.update_session(session_id, {
@@ -184,7 +223,7 @@ async def chat(request: Request):
             "session_id":   session_id,
             "customer":     sess.get_customer_info(session_id),
             "stage":        current["stage"] if current else "unknown",
-            "safety_level": classification["severity"] if flow == "diagnose" else None,
+            "safety_level": classification["severity"],
             "auto_escalated": True,
         }
 
@@ -207,6 +246,7 @@ async def chat(request: Request):
             reply = await asyncio.wait_for(
                 chat_with_tools(full_prompt, messages, agent_tools.TOOLS, handlers), REPLY_TIMEOUT)
             reply = _guard_product_order(session_id, reply, zh)
+            reply = _guard_appointment(session_id, reply, messages, zh)
     except RuntimeError as exc:
         raise HTTPException(status_code=502, detail=str(exc))
     except asyncio.TimeoutError:

@@ -14,7 +14,8 @@ TOOLS = [
             "description": (
                 "Search the Happy Paws catalogue. Returns matching products with SKU, name, price "
                 "and current stock at each store. Use it before naming any product, price or stock level. "
-                "Use an empty query with a category to list everything in that category."
+                "Use an empty query with a category to list everything in that category. "
+                "Food and accessories only: live cats and dogs are NOT in it, so never use it to check pets."
             ),
             "parameters": {
                 "type": "object",
@@ -51,7 +52,8 @@ def search_products(query: str = "", category: str = "") -> dict:
         {"sku": p["sku"], "name": p["name"], "name_zh": p["name_zh"], "price": p["price"],
          "stock": {_short(s): q for s, q in p["stock_by_store"].items()}}
         for p in found
-    ]} if found else {"results": [], "note": "No matching products in our catalogue."}
+    ]} if found else {"results": [], "note": "No matching food or accessories. Live cats and dogs are not listed here, "
+                                             "so this says nothing about whether a pet is available."}
 
 
 def check_stock(skus: list) -> dict:
